@@ -43,7 +43,7 @@ from synth_prompt.ui.skin_manager import (
     resolve_icons_dir,
 )
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.4.0"
 
 BLUE_TRANSLUCENT_LAUNCHER_QSS = """
 /* === PAINEL TRANSLÚCIDO AZUL — MENU TAXONÔMICO (v1.0.0) === */
@@ -906,6 +906,19 @@ def launch_app(argv: list[str] | None = None) -> None:
                 ("avancado", self.studio, "🎭 Avançado"),
             ]
 
+            if not hasattr(self, "_inquisitor_tab"):
+                from synth_prompt.ui.inquisitor_tab import InquisitorTab
+                self._inquisitor_tab = InquisitorTab(
+                    lua_bridge=getattr(self, "_lua_bridge", None),
+                    on_inject_prompt=self._inject_inquisitor_report,
+                    get_stage_prompt=self._get_stage_prompt_text,
+                    parent=self._module_vault,
+                )
+                if getattr(self, "_skin_tokens", None):
+                    self._inquisitor_tab.apply_skin_tokens(self._skin_tokens)
+            catalog = list(catalog)
+            if all(k != "inquisitor" for k, _w, _lbl in catalog):
+                catalog.append(("inquisitor", self._inquisitor_tab, "⚖️ O Grande Inquisidor"))
             self._module_catalog_map = {k: (w, lbl) for k, w, lbl in catalog}
             allowed = set(self._core_module_keys)
             if self._knowledge_mode_enabled:
@@ -1675,6 +1688,28 @@ def launch_app(argv: list[str] | None = None) -> None:
                     self._open_module_fullscreen(k, False)
                     return
 
+        def _get_stage_prompt_text(self) -> str:
+            if hasattr(self, "studio") and hasattr(self.studio, "output_edit"):
+                return str(self.studio.output_edit.toPlainText() or "")
+            return ""
+
+        def _inject_inquisitor_report(self, report_text: str) -> None:
+            from PyQt6.QtWidgets import QApplication
+            if not report_text.strip():
+                return
+            if hasattr(self, "studio") and hasattr(self.studio, "output_edit"):
+                cur = self.studio.output_edit.toPlainText().rstrip()
+                sep = "\n\n---\n\n" if cur else ""
+                self.studio.output_edit.setPlainText(f"{cur}{sep}{report_text.strip()}")
+                if hasattr(self, "_module_catalog_map") and "stage" in self._module_catalog_map:
+                    sw = self._module_catalog_map["stage"][0]
+                    if sw is not None and self.workspace_tabs.indexOf(sw) >= 0:
+                        self.workspace_tabs.setCurrentWidget(sw)
+            else:
+                cb = QApplication.clipboard()
+                if cb is not None:
+                    cb.setText(report_text.strip())
+
         def _style_top_taxon_badge(self) -> None:
             bg = self._skin_tokens.get("surface", "#0E254C")
             fg = self._skin_tokens.get("text", "#FFFFFF")
@@ -1842,6 +1877,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self._style_top_taxon_badge()
             if hasattr(self, "_game_deck"):
                 self._game_deck.apply_skin_tokens(tokens)
+            if hasattr(self, "_inquisitor_tab"):
+                self._inquisitor_tab.apply_skin_tokens(tokens)
             if hasattr(self, "_motor_home_tab"):
                 self._motor_home_tab.apply_skin_tokens(tokens, skin_id)
                 self._refresh_motor_home()
