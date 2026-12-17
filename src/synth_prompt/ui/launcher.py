@@ -43,7 +43,7 @@ from synth_prompt.ui.skin_manager import (
     resolve_icons_dir,
 )
 
-APP_VERSION = "1.4.2"
+APP_VERSION = "1.5.0"
 
 BLUE_TRANSLUCENT_LAUNCHER_QSS = """
 /* === PAINEL TRANSLÚCIDO AZUL — MENU TAXONÔMICO (v1.0.0) === */
@@ -424,12 +424,62 @@ def launch_app(argv: list[str] | None = None) -> None:
             tax_split = QSplitter(Qt.Orientation.Horizontal)
             tax_split.setChildrenCollapsible(False)
 
+            from PyQt6.QtGui import QKeySequence, QShortcut
+            from PyQt6.QtWidgets import QStackedWidget
+            from synth_prompt.ui.archetype_inventory import ArchetypeInventoryWidget
+
+            self._nav_container = QWidget()
+            nav_lay = QVBoxLayout(self._nav_container)
+            nav_lay.setContentsMargins(0, 0, 0, 0)
+            nav_lay.setSpacing(6)
+
+            nav_bar = QHBoxLayout()
+            nav_bar.setSpacing(6)
+            self.btn_mode_inventory = QPushButton("🎒 Inventário Rápido")
+            self.btn_mode_inventory.setCheckable(True)
+            self.btn_mode_inventory.setChecked(True)
+            self.btn_mode_inventory.clicked.connect(lambda: self._set_nav_mode(0))
+
+            self.btn_mode_tree = QPushButton("🌿 Árvore Filogenética")
+            self.btn_mode_tree.setCheckable(True)
+            self.btn_mode_tree.clicked.connect(lambda: self._set_nav_mode(1))
+
+            self.btn_open_tutorial = QPushButton("⚡ Tutorial")
+            self.btn_open_tutorial.clicked.connect(self._open_tutorial_popup)
+
+            self.btn_open_manual = QPushButton("📖 Manual (F1)")
+            self.btn_open_manual.clicked.connect(self._open_manual_dialog)
+
+            nav_bar.addWidget(self.btn_mode_inventory)
+            nav_bar.addWidget(self.btn_mode_tree)
+            nav_bar.addStretch(1)
+            nav_bar.addWidget(self.btn_open_tutorial)
+            nav_bar.addWidget(self.btn_open_manual)
+            nav_lay.addLayout(nav_bar)
+
+            self.nav_stack = QStackedWidget()
+
+            self.archetype_inventory = ArchetypeInventoryWidget(show_manual_btn=False)
+            self.archetype_inventory.taxon_selected.connect(self._on_inventory_taxon_selected)
+            self.archetype_inventory.taxon_activated.connect(self._on_inventory_taxon_activated)
+            self.archetype_inventory.manual_requested.connect(self._open_manual_dialog)
+            self.nav_stack.addWidget(self.archetype_inventory)
+
             self.phylo_tree = PhylogeneticTreeWidget(show_search=False)
             self.phylo_tree.taxonSelected.connect(self._on_tree_taxon_selected)
             self.phylo_tree.branchSelected.connect(self._on_tree_branch_selected)
             self.phylo_tree.familySelected.connect(self._on_tree_family_selected)
             self.phylo_tree.taxonActivated.connect(lambda _spec: self._launch_selected_taxon())
-            tax_split.addWidget(self.phylo_tree)
+            self.nav_stack.addWidget(self.phylo_tree)
+
+            self.nav_stack.setCurrentIndex(0)
+            nav_lay.addWidget(self.nav_stack, 1)
+            tax_split.addWidget(self._nav_container)
+
+            self._sc_manual = QShortcut(QKeySequence("F1"), self)
+            self._sc_manual.activated.connect(self._open_manual_dialog)
+            self._sc_search = QShortcut(QKeySequence("Ctrl+K"), self)
+            self._sc_search.activated.connect(self._focus_inventory_search)
 
             self.taxon_card = QFrame()
             self.taxon_card.setObjectName("blueGlassCard")
@@ -540,15 +590,90 @@ def launch_app(argv: list[str] | None = None) -> None:
                 expand_depth=-1,
                 preserve_expanded=preserve_expanded,
             )
+            if hasattr(self, "archetype_inventory"):
+                self.archetype_inventory.populate_records(taxa)
             if getattr(self, "_skin_tokens", None):
                 self.phylo_tree.apply_skin_tokens(self._skin_tokens)
+                if hasattr(self, "archetype_inventory"):
+                    self.archetype_inventory.apply_skin_tokens(self._skin_tokens)
             if select_taxon_id and self.phylo_tree.select_taxon_by_id(
                 select_taxon_id,
                 expand_ancestors=not preserve_expanded,
             ):
+                if hasattr(self, "archetype_inventory"):
+                    self.archetype_inventory.select_taxon_by_id(select_taxon_id, emit_signal=False)
                 return
             if taxa:
+                if hasattr(self, "archetype_inventory"):
+                    self.archetype_inventory.select_taxon_by_id(taxa[0].id, emit_signal=False)
                 self._on_tree_taxon_selected(taxa[0])
+
+        def _set_nav_mode(self, idx: int) -> None:
+            if not hasattr(self, "nav_stack"):
+                return
+            self.nav_stack.setCurrentIndex(idx)
+            self.btn_mode_inventory.setChecked(idx == 0)
+            self.btn_mode_tree.setChecked(idx == 1)
+
+        def _focus_inventory_search(self) -> None:
+            self._set_nav_mode(0)
+            if hasattr(self, "archetype_inventory"):
+                self.archetype_inventory.focus_search()
+
+        def _on_inventory_taxon_selected(self, spec) -> None:
+            if hasattr(self, "phylo_tree"):
+                self.phylo_tree.blockSignals(True)
+                self.phylo_tree.select_taxon_by_id(spec.id, expand_ancestors=False)
+                self.phylo_tree.blockSignals(False)
+            self._on_tree_taxon_selected(spec)
+
+        def _on_inventory_taxon_activated(self, spec) -> None:
+            self._on_inventory_taxon_selected(spec)
+            self._launch_selected_taxon()
+
+        def _ux_prefs_path(self) -> Path:
+            return Path.home() / ".config" / "synth-prompt" / "deve_ux.json"
+
+        def _load_ux_prefs(self) -> dict:
+            p = self._ux_prefs_path()
+            if p.exists():
+                try:
+                    return json.loads(p.read_text(encoding="utf-8"))
+                except Exception:
+                    return {}
+            return {}
+
+        def _save_ux_prefs(self, data: dict) -> None:
+            p = self._ux_prefs_path()
+            try:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+
+        def _open_manual_dialog(self) -> None:
+            from synth_prompt.ui.tutorial_manual_dialog import SystemManualDialog
+
+            dlg = SystemManualDialog(tokens=getattr(self, "_skin_tokens", {}), parent=self)
+            dlg.exec()
+
+        def _open_tutorial_popup(self) -> None:
+            from synth_prompt.ui.tutorial_manual_dialog import TutorialWelcomePopup
+
+            prefs = self._load_ux_prefs()
+            dlg = TutorialWelcomePopup(
+                tokens=getattr(self, "_skin_tokens", {}),
+                hide_checked=bool(prefs.get("hide_welcome_tutorial", False)),
+                parent=self,
+            )
+            dlg.exec()
+            prefs["hide_welcome_tutorial"] = dlg.dont_show_again()
+            self._save_ux_prefs(prefs)
+
+        def _maybe_show_welcome_tutorial(self) -> None:
+            prefs = self._load_ux_prefs()
+            if not prefs.get("hide_welcome_tutorial", False):
+                self._open_tutorial_popup()
 
         def _on_tree_family_selected(self, fid: str) -> None:
             if not fid:
@@ -647,6 +772,8 @@ def launch_app(argv: list[str] | None = None) -> None:
         def _on_tax_search(self, text: str) -> None:
             if hasattr(self, "phylo_tree"):
                 self.phylo_tree.set_filter(text, auto_select_first=bool(text.strip()))
+            if hasattr(self, "archetype_inventory"):
+                self.archetype_inventory.set_filter(text, auto_select_first=bool(text.strip()))
 
         # --- Módulos .ZIP (Carregar / Descarregar / Importar / Exportar) ---
         def _toggle_selected_family_loaded(self) -> None:
@@ -1897,6 +2024,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self._inquisitor_tab.apply_skin_tokens(tokens)
             if hasattr(self, "phylo_tree"):
                 self.phylo_tree.apply_skin_tokens(tokens)
+            if hasattr(self, "archetype_inventory"):
+                self.archetype_inventory.apply_skin_tokens(tokens)
             if hasattr(self, "_standalone_inquisitor_tab") and self._standalone_inquisitor_tab is not None:
                 self._standalone_inquisitor_tab.apply_skin_tokens(tokens)
             if hasattr(self, "_motor_home_tab"):
@@ -1909,6 +2038,29 @@ def launch_app(argv: list[str] | None = None) -> None:
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 
+    from PyQt6.QtCore import QTimer
+    from synth_prompt.ui.boot_curtain import BootCurtain
+
+    curtain = BootCurtain(version="1.5.0")
+    curtain.show()
+    curtain.set_progress(24, "Declarando taxonomia e panteão de arquétipos…")
+
     shell = SynthPromptShell(settings=load_runtime_settings(), cli=args)
-    shell.show()
+    if getattr(shell, "_skin_tokens", None):
+        curtain.apply_skin_tokens(shell._skin_tokens)
+
+    def _reveal_shell() -> None:
+        shell.show()
+        shell.raise_()
+        shell.activateWindow()
+        QTimer.singleShot(180, shell._maybe_show_welcome_tutorial)
+
+    curtain.run_sequence(
+        steps=(
+            (62, "Compilando motor OKLCH / APCA e inventário rápido…"),
+            (100, "DEVe verificado. Sistema pronto."),
+        ),
+        on_finished=_reveal_shell,
+        step_ms=220,
+    )
     sys.exit(app.exec())

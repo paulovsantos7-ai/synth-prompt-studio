@@ -10,3 +10,6 @@ dist/
 .patch_backups/
 *.py[cod]
 apply_patch_*.py
+*.db
+*.db-wal
+*.db-shm
