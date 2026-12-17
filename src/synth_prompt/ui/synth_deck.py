@@ -371,6 +371,8 @@ class KnobsAndListsTab(QWidget):
         self.studio = studio
         self.selector_bar = selector_bar
         self._clipboard_ctx: str = ""
+        self._taxon_directive: str = ""
+        self._epistemic_directive: str = ""
         self._syncing = True
         self.knobs: dict[str, SynthRotaryKnob] = {}
 
@@ -526,6 +528,85 @@ class KnobsAndListsTab(QWidget):
             self._syncing = False
         self.synthesize_to_seed()
 
+    def set_taxon_context(self, directive: str, knob_values: dict[str, int]) -> None:
+        self._taxon_directive = directive.strip()
+        self.apply_knob_values(knob_values)
+
+    def set_epistemic_context(self, directive: str) -> None:
+        self._epistemic_directive = directive.strip()
+        self.synthesize_to_seed(auto_copy=False)
+
+    def export_state(self) -> dict:
+        sel = self.selector_bar
+        return {
+            "knobs": {k: w.value() for k, w in self.knobs.items()},
+            "problem_row": self.list_problems.currentRow(),
+            "domains": [it.text() for it in self.list_domains.selectedItems()],
+            "deliverables": [it.text() for it in self.list_deliverables.selectedItems()],
+            "constraints": [it.text() for it in self.list_constraints.selectedItems()],
+            "clipboard_ctx": self._clipboard_ctx,
+            "taxon_directive": self._taxon_directive,
+            "epistemic_directive": self._epistemic_directive,
+            "selector": {
+                "cat_idx": sel.cat_combo.currentIndex() if sel is not None else 0,
+                "problem_idx": sel.problem_combo.currentIndex() if sel is not None else 0,
+                "list_mode_idx": sel.list_mode_combo.currentIndex() if sel is not None else 0,
+            },
+        }
+
+    def import_state(self, state: dict) -> None:
+        self._syncing = True
+        try:
+            knobs = dict(state.get("knobs", {}))
+            for k, val in knobs.items():
+                if k in self.knobs:
+                    self.knobs[k].setValue(int(val), emit_signal=False)
+
+            sel_data = dict(state.get("selector", {}))
+            if self.selector_bar is not None and sel_data:
+                ci = int(sel_data.get("cat_idx", 0))
+                if 0 <= ci < self.selector_bar.cat_combo.count():
+                    self.selector_bar.cat_combo.blockSignals(True)
+                    self.selector_bar.cat_combo.setCurrentIndex(ci)
+                    self.selector_bar.cat_combo.blockSignals(False)
+                    self.selector_bar._populate_problems()
+                pi = int(sel_data.get("problem_idx", 0))
+                if 0 <= pi < self.selector_bar.problem_combo.count():
+                    self.selector_bar.problem_combo.blockSignals(True)
+                    self.selector_bar.problem_combo.setCurrentIndex(pi)
+                    self.selector_bar.problem_combo.blockSignals(False)
+                li = int(sel_data.get("list_mode_idx", 0))
+                if 0 <= li < self.selector_bar.list_mode_combo.count():
+                    self.selector_bar.list_mode_combo.blockSignals(True)
+                    self.selector_bar.list_mode_combo.setCurrentIndex(li)
+                    self.selector_bar.list_mode_combo.blockSignals(False)
+
+            pr = int(state.get("problem_row", self.list_problems.currentRow()))
+            if 0 <= pr < self.list_problems.count():
+                self.list_problems.setCurrentRow(pr)
+
+            for lw, key in (
+                (self.list_domains, "domains"),
+                (self.list_deliverables, "deliverables"),
+                (self.list_constraints, "constraints"),
+            ):
+                if key in state:
+                    targets = {str(x) for x in state.get(key, [])}
+                    lw.clearSelection()
+                    for i in range(lw.count()):
+                        it = lw.item(i)
+                        if it.text() in targets:
+                            it.setSelected(True)
+
+            self._clipboard_ctx = str(state.get("clipboard_ctx", ""))
+            if "taxon_directive" in state:
+                self._taxon_directive = str(state.get("taxon_directive", ""))
+            if "epistemic_directive" in state:
+                self._epistemic_directive = str(state.get("epistemic_directive", ""))
+        finally:
+            self._syncing = False
+        self.synthesize_to_seed(auto_copy=False)
+
     def apply_mode_patch(self, mode_id: str) -> None:
         if mode_id == "ultra_paranoid":
             self.apply_knob_values(KNOB_PRESETS["paranoid"][1])
@@ -579,6 +660,10 @@ class KnobsAndListsTab(QWidget):
         )
 
         parts: list[str] = []
+        if self._taxon_directive:
+            parts.append(self._taxon_directive)
+        if self._epistemic_directive:
+            parts.append(self._epistemic_directive)
         if problem_txt:
             parts.append(problem_txt)
         if list_mode:

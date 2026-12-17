@@ -1,22 +1,32 @@
-"""Menu Inicial + Workspace Limpo em 6 Abas + Palco Visual p5.js (SYNTH-PROMPT v0.7.0)."""
+"""Menu Inicial Translúcido Azul + Taxonomia Biológica (13 Arquétipos) + Módulos .ZIP (SYNTH-PROMPT v1.0.0)."""
 from __future__ import annotations
 
 import argparse
 import os
 import sys
+from pathlib import Path
 
 from synth_prompt.core.profiles import (
-    DEFAULT_APP_MODE,
-    EXPERIMENTAL_RISK_PHRASE,
-    EXPERIMENTAL_RISK_SHA256,
-    MODE_SPECS,
     PERF_PROFILES,
     RuntimeSettings,
-    get_mode_spec,
     get_perf_profile,
     load_runtime_settings,
     save_runtime_settings,
-    verify_risk_ack,
+)
+from synth_prompt.core.project_engine import (
+    DEFAULT_PROJECTS_DIR,
+    load_project_bundle,
+    load_recent_projects,
+    make_checkpoint,
+    save_project_bundle,
+)
+from synth_prompt.core.taxonomy_engine import (
+    StudioV1Prefs,
+    TaxonRegistry,
+    TaxonSpec,
+    hud_scale_from_size,
+    load_studio_v1_prefs,
+    save_studio_v1_prefs,
 )
 from synth_prompt.system.clipboard import copy_text
 from synth_prompt.system.dual_clipboard import (
@@ -25,20 +35,77 @@ from synth_prompt.system.dual_clipboard import (
     check_x11_secret_hint,
     paste_slot_x11,
 )
+from synth_prompt.core.lua_bridge import LuaMotorBridge
+from synth_prompt.ui.skin_engine import build_skin_bundle
 from synth_prompt.ui.skin_manager import (
     list_skins,
     load_skin_qss,
     resolve_icons_dir,
 )
-from synth_prompt.ui.visibility_theme import build_visibility_qss
 
-APP_VERSION = "0.8.0"
+APP_VERSION = "1.3.1"
+
+BLUE_TRANSLUCENT_LAUNCHER_QSS = """
+/* === PAINEL TRANSLÚCIDO AZUL — MENU TAXONÔMICO (v1.0.0) === */
+QWidget#launcherPage {
+    background: qlineargradient(
+        x1:0, y1:0, x2:1, y2:1,
+        stop:0 #061329,
+        stop:0.5 #0B2552,
+        stop:1 #061530
+    );
+}
+
+QFrame#blueGlassPanel {
+    background-color: rgba(13, 39, 86, 195);
+    border: 1.5px solid rgba(56, 189, 248, 175);
+    border-radius: 12px;
+}
+
+QFrame#blueGlassCard {
+    background-color: rgba(8, 25, 58, 215);
+    border: 1.5px solid rgba(96, 165, 250, 155);
+    border-radius: 10px;
+}
+
+QListWidget#taxList {
+    background-color: rgba(6, 20, 46, 220);
+    alternate-background-color: rgba(12, 34, 74, 215);
+    color: #F0F9FF;
+    border: 1px solid rgba(56, 189, 248, 130);
+    border-radius: 8px;
+}
+
+QListWidget#taxList::item:selected {
+    background-color: rgba(2, 132, 199, 235);
+    color: #FFFFFF;
+    border-left: 4px solid #7DD3FC;
+    font-weight: 800;
+}
+
+QPushButton#articulateBtn {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0284C7, stop:1 #0EA5E9);
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 900;
+    border: 2px solid #7DD3FC;
+    border-radius: 9px;
+    padding: 10px 22px;
+}
+
+QPushButton#articulateBtn:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0EA5E9, stop:1 #38BDF8);
+}
+"""
 
 
 def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="synth-prompt", description="SYNTH-PROMPT Studio v0.7")
+    parser = argparse.ArgumentParser(prog="synth-prompt", description="SYNTH-PROMPT v1.0 — Articulador Taxonômico Modular")
     parser.add_argument("--version", action="store_true", help="Exibe a versão e encerra")
-    parser.add_argument("--mode", choices=tuple(MODE_SPECS.keys()), default=None)
+    parser.add_argument("--taxon", default=None, help="ID do táxon inicial (ex.: destruidor_osint_pesada)")
+    parser.add_argument("--project", default=None, help="Abre diretamente um projeto .synthproj ou .json")
+    parser.add_argument("--ui-mode", choices=("visual", "discreto"), default=None)
+    parser.add_argument("--hud", choices=("compacto", "padrao", "expandido"), default=None)
     parser.add_argument("--perf", choices=tuple(PERF_PROFILES.keys()), default=None)
     parser.add_argument("--skin", default=None)
     parser.add_argument("--no-launcher", action="store_true")
@@ -68,7 +135,7 @@ def _run_headless_cli(args: argparse.Namespace) -> int | None:
     if args.paste_slot is not None:
         settings = load_runtime_settings()
         if not settings.experimental.is_armed():
-            print("Erro: Ultra Copy Cat desarmado em ~/.config/synth-prompt/runtime.json.", file=sys.stderr)
+            print("Erro: Ultra Copy Cat desarmado.", file=sys.stderr)
             return 2
         text = DualClipboardRing.load_cached_slot(args.paste_slot, SLOTS_CACHE_FILE)
         if not text:
@@ -90,13 +157,20 @@ def launch_app(argv: list[str] | None = None) -> None:
     from PyQt6.QtGui import QIcon, QImage, QKeySequence, QShortcut
     from PyQt6.QtWidgets import (
         QApplication,
-        QCheckBox,
+        QButtonGroup,
         QComboBox,
+        QFileDialog,
         QFrame,
+        QGridLayout,
         QHBoxLayout,
+        QInputDialog,
         QLabel,
         QLineEdit,
+        QListWidget,
+        QListWidgetItem,
+        QMessageBox,
         QPushButton,
+        QSlider,
         QStackedWidget,
         QTabWidget,
         QVBoxLayout,
@@ -110,16 +184,29 @@ def launch_app(argv: list[str] | None = None) -> None:
         MicroseedsDesignTab,
     )
     from synth_prompt.ui.dev_stack_tab import DevStackCommandsTab
+    from synth_prompt.ui.epistemic_tab import EpistemicAndAtlasTab
+    from synth_prompt.ui.game_deck import GameNavDeck
+    from synth_prompt.ui.motor_home_tab import MotorHomeTab
     from synth_prompt.ui.main_window import SynthPromptWindow
+    from synth_prompt.ui.specialized_modules import (
+        ArchetypeWorkbenchTab,
+        DestruidorDeMundosTab,
+    )
     from synth_prompt.ui.synth_deck import KnobsAndListsTab
 
     class SynthPromptShell(QWidget):
         def __init__(self, settings: RuntimeSettings, cli: argparse.Namespace) -> None:
             super().__init__()
             self.settings = settings
-            self._selected_mode: str = cli.mode or settings.mode or DEFAULT_APP_MODE
-            if self._selected_mode not in MODE_SPECS:
-                self._selected_mode = DEFAULT_APP_MODE
+            self.v1_prefs: StudioV1Prefs = load_studio_v1_prefs()
+            self.registry = TaxonRegistry(self.v1_prefs)
+
+            self._ui_mode: str = cli.ui_mode or self.v1_prefs.ui_mode
+            self._hud_size: str = cli.hud or self.v1_prefs.hud_size
+            self._opacity_pct: int = self.v1_prefs.window_opacity
+            self._font_scale_pct: int = hud_scale_from_size(self._hud_size)
+            self._high_contrast: bool = True
+
             self._selected_perf: str = cli.perf or settings.perf_profile
             if self._selected_perf not in PERF_PROFILES:
                 self._selected_perf = "ultra_leve"
@@ -128,118 +215,167 @@ def launch_app(argv: list[str] | None = None) -> None:
             if self._selected_skin not in self._skins and "cyber_glass" in self._skins:
                 self._selected_skin = "cyber_glass"
 
+            self._active_taxon: TaxonSpec = (
+                self.registry.get(cli.taxon or self.v1_prefs.selected_taxon_id)
+                or self.registry.all_taxa()[0]
+            )
+            self._preview_taxon: TaxonSpec = self._active_taxon
+            self._selected_family_id: str = self._active_taxon.family_id
+
             self.studio: SynthPromptWindow | None = None
+            self._specialized_tab: QWidget | None = None
+            self._mounted_all_tabs: bool = False
             self.ring = DualClipboardRing(cache_file=SLOTS_CACHE_FILE)
             self._clip_connected = False
-            self._idle_wipe_timer = QTimer(self)
-            self._idle_wipe_timer.timeout.connect(self._panic_wipe)
             self._image_filter: ImageClipboardFilter | None = None
+            self._lua_bridge = LuaMotorBridge()
+            self._skin_tokens: dict = {}
+            self._syncing_motor_home: bool = False
+            self._module_vault = QWidget(self)
+            self._module_vault.setObjectName("moduleVault")
+            self._module_vault.hide()
+            self._core_module_keys: tuple[str, ...] = ("motor_home", "stage", "specialized")
+            self._knowledge_mode_enabled: bool = False
+            self._requested_knowledge_modules: set[str] = set()
+            self._module_catalog_map: dict[str, tuple[QWidget, str]] = {}
             self._prompt_cleared: bool = False
             self._active_stack_badge: str = ""
-            self._font_scale_pct: int = 115
-            self._high_contrast: bool = True
+            self._current_project_path: Path | None = None
+            self._project_name: str = "Sem_Titulo"
+            self._project_dirty: bool = False
+            self._project_checkpoints: list[dict] = []
 
             self.setObjectName("launcherShell")
-            self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // Studio")
-            self.resize(1460, 900)
-            self.setMinimumSize(1020, 680)
+            self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // Articulador Taxonômico")
+            self.resize(1480, 920)
+            self.setMinimumSize(1040, 700)
 
             root = QVBoxLayout(self)
             root.setContentsMargins(0, 0, 0, 0)
             self.stack = QStackedWidget()
             root.addWidget(self.stack, 1)
 
-            self._launcher_page = self._build_launcher_page()
+            self._launcher_page = self._build_blue_taxonomic_launcher()
             self._studio_host = QWidget()
             self._studio_layout = QVBoxLayout(self._studio_host)
             self._studio_layout.setContentsMargins(8, 6, 8, 6)
             self._studio_layout.setSpacing(6)
 
-            # 1) Barra superior única e enxuta
             self._top_bar = self._build_studio_topbar()
             self._studio_layout.addWidget(self._top_bar)
 
-            # 2) Fluxo principal dividido em 6 abas limpas e espaçosas
             self.workspace_tabs = QTabWidget()
             self.workspace_tabs.setDocumentMode(True)
             self._studio_layout.addWidget(self.workspace_tabs, 1)
 
-            # 3) Dock inferior minimalista (Copiar / Limpar / Status sempre à mão)
             self._bottom_dock = self._build_bottom_dock()
             self._studio_layout.addWidget(self._bottom_dock)
 
             self.stack.addWidget(self._launcher_page)
             self.stack.addWidget(self._studio_host)
 
-            # Atalho global Ctrl+Enter para copiar de qualquer aba
             sc_copy = QShortcut(QKeySequence("Ctrl+Return"), self)
             sc_copy.activated.connect(self._copy_final_prompt)
             sc_copy2 = QShortcut(QKeySequence("Ctrl+Enter"), self)
             sc_copy2.activated.connect(self._copy_final_prompt)
+            sc_save = QShortcut(QKeySequence("Ctrl+S"), self)
+            sc_save.activated.connect(lambda: self._save_project_dialog(save_as=False))
+            sc_open = QShortcut(QKeySequence("Ctrl+O"), self)
+            sc_open.activated.connect(self._open_project_dialog)
 
+            self._populate_taxonomy_tree(select_taxon_id=self._active_taxon.id)
+            self._refresh_recent_projects_ui()
+            self._apply_window_opacity(self._opacity_pct)
             self.apply_skin(self._selected_skin)
-            self._sync_mode_cards()
             self._install_image_clipboard_filter()
 
-            if cli.mode or cli.no_launcher or settings.skip_launcher:
-                self._enter_studio()
+            if cli.project:
+                self._load_project_from_path(Path(cli.project))
+            elif cli.taxon or cli.no_launcher:
+                self._enter_studio_with_taxon(self._active_taxon)
 
-        def _build_launcher_page(self) -> QWidget:
+        # ====================================================================
+        # MENU INICIAL TRANSLÚCIDO AZUL — TAXONOMIA BIOLÓGICA + MÓDULOS .ZIP
+        # ====================================================================
+        def _build_blue_taxonomic_launcher(self) -> QWidget:
             page = QWidget()
             page.setObjectName("launcherPage")
             vbox = QVBoxLayout(page)
-            vbox.setContentsMargins(36, 28, 36, 28)
-            vbox.setSpacing(16)
+            vbox.setContentsMargins(20, 16, 20, 16)
+            vbox.setSpacing(12)
 
-            hdr = QLabel(f"◈ SYNTH-PROMPT v{APP_VERSION} — MENU INICIAL")
-            hdr.setStyleSheet("font-size: 20px; font-weight: 800;")
+            # --- Painel Superior Translúcido Azul: Identidade + Customização Modular ---
+            top_glass = QFrame()
+            top_glass.setObjectName("blueGlassPanel")
+            tgv = QVBoxLayout(top_glass)
+            tgv.setContentsMargins(16, 12, 16, 12)
+            tgv.setSpacing(10)
+
+            hdr_row = QHBoxLayout()
+            title = QLabel(f"🧬 SYNTH-PROMPT v{APP_VERSION} — ARTICULADOR DE PROMPTS (TAXONOMIA MODULAR)")
+            title.setObjectName("launcherTitle")
             sub = QLabel(
-                "Escolha o modo operacional (padrão: LAZY_BOY), skin estilo Winamp e perfil de sistema."
+                "Escolha o Reino do Saber → Família Modular (.zip) → Arquétipo → Espécie. "
+                "Carregue somente os módulos necessários para sua tarefa."
             )
             sub.setObjectName("launcherMuted")
-            vbox.addWidget(hdr)
-            vbox.addWidget(sub)
+            h_col = QVBoxLayout()
+            h_col.setSpacing(2)
+            h_col.addWidget(title)
+            h_col.addWidget(sub)
+            hdr_row.addLayout(h_col, 1)
 
-            cards_row = QHBoxLayout()
-            cards_row.setSpacing(16)
-            self._mode_cards: dict[str, QFrame] = {}
-            for mode_id in ("lazy_boy", "ultra_paranoid"):
-                spec = MODE_SPECS[mode_id]
-                card = QFrame()
-                card.setObjectName("modeCard")
-                cv = QVBoxLayout(card)
-                cv.setContentsMargins(18, 16, 18, 16)
-                cv.setSpacing(8)
-                badge = " [PADRÃO]" if mode_id == DEFAULT_APP_MODE else " [COMPLETO]"
-                t = QLabel(f"{spec.title}{badge}")
-                t.setStyleSheet("font-size: 16px; font-weight: 800;")
-                d = QLabel(spec.tagline)
-                d.setWordWrap(True)
-                d.setObjectName("launcherMuted")
-                meta = QLabel(
-                    f"Auto-Copy: {'ON' if spec.auto_copy_default else 'OFF'} | "
-                    f"SQLite: {spec.sqlite_sync} | "
-                    f"Auditoria: {'FULL' if mode_id == 'ultra_paranoid' else 'OFF'}"
-                )
-                meta.setWordWrap(True)
-                btn_pick = QPushButton(f"Selecionar {spec.title}")
-                btn_pick.clicked.connect(lambda _=False, m=mode_id: self._pick_mode(m))
-                cv.addWidget(t)
-                cv.addWidget(d)
-                cv.addWidget(meta)
-                cv.addStretch()
-                cv.addWidget(btn_pick)
-                self._mode_cards[mode_id] = card
-                cards_row.addWidget(card, 1)
-            vbox.addLayout(cards_row)
+            # Busca rápida de táxon/arquétipo
+            self.tax_search = QLineEdit()
+            self.tax_search.setPlaceholderText("🔎 Buscar arquétipo ou espécie (ex.: Destruidor, OSINT, Arquiteto, Mentalist)...")
+            self.tax_search.setMinimumWidth(340)
+            self.tax_search.textChanged.connect(self._on_tax_search)
+            hdr_row.addWidget(self.tax_search)
+            tgv.addLayout(hdr_row)
 
-            opts = QFrame()
-            opts.setObjectName("skinBar")
-            ov = QHBoxLayout(opts)
-            ov.setContentsMargins(16, 12, 16, 12)
-            ov.setSpacing(14)
+            # Linha de customização: Modo Visual/Discreto + Tamanho HUDs + Translucidez + Skin
+            ctrl_row = QHBoxLayout()
+            ctrl_row.setSpacing(10)
 
-            ov.addWidget(QLabel("🎨 Skin (Winamp):"))
+            ctrl_row.addWidget(QLabel("Apresentação:"))
+            self._ui_mode_group = QButtonGroup(self)
+            self._ui_mode_group.setExclusive(True)
+            self.btn_mode_visual = QPushButton("✨ Visual (Generativo)")
+            self.btn_mode_visual.setCheckable(True)
+            self.btn_mode_visual.setChecked(self._ui_mode == "visual")
+            self.btn_mode_visual.clicked.connect(lambda: self._set_ui_mode("visual"))
+            self.btn_mode_discreto = QPushButton("🕶️ Discreto (Stealth)")
+            self.btn_mode_discreto.setCheckable(True)
+            self.btn_mode_discreto.setChecked(self._ui_mode == "discreto")
+            self.btn_mode_discreto.clicked.connect(lambda: self._set_ui_mode("discreto"))
+            self._ui_mode_group.addButton(self.btn_mode_visual)
+            self._ui_mode_group.addButton(self.btn_mode_discreto)
+            ctrl_row.addWidget(self.btn_mode_visual)
+            ctrl_row.addWidget(self.btn_mode_discreto)
+
+            ctrl_row.addSpacing(8)
+            ctrl_row.addWidget(QLabel("HUDs:"))
+            self.launcher_hud_combo = QComboBox()
+            for hid, hlbl in (("compacto", "🔹 Compacto"), ("padrao", "🔷 Padrão"), ("expandido", "💠 Expandido")):
+                self.launcher_hud_combo.addItem(hlbl, hid)
+            ih = self.launcher_hud_combo.findData(self._hud_size)
+            if ih >= 0:
+                self.launcher_hud_combo.setCurrentIndex(ih)
+            self.launcher_hud_combo.currentIndexChanged.connect(self._on_launcher_hud_changed)
+            ctrl_row.addWidget(self.launcher_hud_combo)
+
+            ctrl_row.addSpacing(8)
+            self.lbl_opacity = QLabel(f"Translucidez: {self._opacity_pct}%")
+            ctrl_row.addWidget(self.lbl_opacity)
+            self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+            self.opacity_slider.setRange(82, 100)
+            self.opacity_slider.setValue(self._opacity_pct)
+            self.opacity_slider.setMaximumWidth(115)
+            self.opacity_slider.valueChanged.connect(self._apply_window_opacity)
+            ctrl_row.addWidget(self.opacity_slider)
+
+            ctrl_row.addStretch()
+            ctrl_row.addWidget(QLabel("Skin:"))
             self.launcher_skin_combo = QComboBox()
             for sid, desc in self._skins.items():
                 self.launcher_skin_combo.addItem(desc.name, sid)
@@ -247,71 +383,309 @@ def launch_app(argv: list[str] | None = None) -> None:
             if idx_s >= 0:
                 self.launcher_skin_combo.setCurrentIndex(idx_s)
             self.launcher_skin_combo.currentIndexChanged.connect(self._on_launcher_skin_changed)
-            ov.addWidget(self.launcher_skin_combo, 1)
+            ctrl_row.addWidget(self.launcher_skin_combo)
 
-            ov.addWidget(QLabel("⚙ Sistema:"))
-            self.launcher_perf_combo = QComboBox()
-            for pid, pdata in PERF_PROFILES.items():
-                self.launcher_perf_combo.addItem(str(pdata["label"]), pid)
-            idx_p = self.launcher_perf_combo.findData(self._selected_perf)
-            if idx_p >= 0:
-                self.launcher_perf_combo.setCurrentIndex(idx_p)
-            self.launcher_perf_combo.currentIndexChanged.connect(self._on_launcher_perf_changed)
-            ov.addWidget(self.launcher_perf_combo, 1)
-            vbox.addWidget(opts)
+            tgv.addLayout(ctrl_row)
+            vbox.addWidget(top_glass)
 
-            exp_box = QFrame()
-            exp_box.setObjectName("skinBar")
-            exp_box.setStyleSheet("QFrame#skinBar { border: 2px solid #DC2626; }")
-            ev = QVBoxLayout(exp_box)
-            ev.setContentsMargins(16, 12, 16, 12)
-            ev.setSpacing(8)
-            warn = QLabel(
-                "⚠ EXPERIMENTAL [ALTO RISCO] — Ultra Copy Cat (Dual-Slot v1/v2)\n"
-                "Retém v1 (Ctrl+V) e v2 (Ctrl+Alt+V ou Ctrl+B). Fail-closed em MIME de senhas, cap 1 MiB/slot, auto-wipe 300s."
-            )
-            warn.setWordWrap(True)
-            warn.setStyleSheet("color: #FCA5A5; font-weight: 700;")
-            ev.addWidget(warn)
+            # --- Barra Translúcida de Projetos (.synthproj) & Analogia do Motor ---
+            proj_glass = QFrame()
+            proj_glass.setObjectName("blueGlassPanel")
+            ph = QHBoxLayout(proj_glass)
+            ph.setContentsMargins(14, 7, 14, 7)
+            ph.setSpacing(8)
+            p_lbl = QLabel("🎮 MOTOR = Estúdio (Dono)  |  📚 Pacotes .ZIP = Bibliotecas  |  🎭 Táxons = Agentes  |  💾 Projetos:")
+            p_lbl.setObjectName("launcherAccent")
+            ph.addWidget(p_lbl)
 
-            exp_row = QHBoxLayout()
-            self.exp_enable_chk = QCheckBox("Armar Ultra Copy Cat")
-            self.exp_enable_chk.setChecked(self.settings.experimental.is_armed())
-            self.exp_ack_input = QLineEdit()
-            self.exp_ack_input.setPlaceholderText(f"Digite exatamente: {EXPERIMENTAL_RISK_PHRASE}")
-            if self.settings.experimental.is_armed():
-                self.exp_ack_input.setText(EXPERIMENTAL_RISK_PHRASE)
-            self.exp_ctrl_b_chk = QCheckBox("Override Ctrl+B (conflita c/ tmux/VSCode)")
-            self.exp_ctrl_b_chk.setChecked(self.settings.experimental.allow_ctrl_b_override)
-            btn_arm = QPushButton("Aplicar Gate")
-            btn_arm.clicked.connect(self._apply_experimental_gate)
-            exp_row.addWidget(self.exp_enable_chk)
-            exp_row.addWidget(self.exp_ack_input, 1)
-            exp_row.addWidget(self.exp_ctrl_b_chk)
-            exp_row.addWidget(btn_arm)
-            ev.addLayout(exp_row)
+            btn_proj_open = QPushButton("📂 Abrir .synthproj")
+            btn_proj_open.clicked.connect(self._open_project_dialog)
+            self.recent_proj_combo = QComboBox()
+            self.recent_proj_combo.setMinimumWidth(230)
+            btn_proj_recent = QPushButton("↻ Abrir Recente")
+            btn_proj_recent.clicked.connect(self._open_selected_recent_project)
 
-            self.exp_status_lbl = QLabel(
-                "Status: ARMADO" if self.settings.experimental.is_armed() else "Status: DESARMADO (seguro)"
-            )
-            self.exp_status_lbl.setObjectName("launcherMuted")
-            ev.addWidget(self.exp_status_lbl)
-            vbox.addWidget(exp_box)
+            ph.addStretch()
+            ph.addWidget(btn_proj_open)
+            ph.addWidget(self.recent_proj_combo)
+            ph.addWidget(btn_proj_recent)
+            vbox.addWidget(proj_glass)
 
-            bot = QHBoxLayout()
-            self.skip_launcher_chk = QCheckBox("Lembrar escolha e pular menu na próxima abertura")
-            self.skip_launcher_chk.setChecked(self.settings.skip_launcher)
-            btn_go = QPushButton("▶ INICIAR STUDIO")
-            btn_go.setObjectName("launchPrimaryBtn")
-            btn_go.setFixedHeight(44)
-            btn_go.clicked.connect(self._enter_studio)
-            bot.addWidget(self.skip_launcher_chk)
-            bot.addStretch()
-            bot.addWidget(btn_go)
-            vbox.addStretch()
-            vbox.addLayout(bot)
+            # --- Corpo Central Translúcido: 4 Colunas Taxonômicas ---
+            mid_glass = QFrame()
+            mid_glass.setObjectName("blueGlassPanel")
+            mg = QGridLayout(mid_glass)
+            mg.setContentsMargins(14, 12, 14, 12)
+            mg.setSpacing(10)
+
+            self.list_kingdoms = self._make_tax_col(mg, 0, "1. 🌍 REINO (Área do Saber)")
+            self.list_kingdoms.currentItemChanged.connect(self._on_kingdom_selected)
+
+            self.list_families = self._make_tax_col(mg, 1, "2. 🧬 FAMÍLIA (Módulo .ZIP)")
+            self.list_families.currentItemChanged.connect(self._on_family_selected)
+
+            self.list_archetypes = self._make_tax_col(mg, 2, "3. 🎭 ARQUÉTIPO (Gênero)")
+            self.list_archetypes.currentItemChanged.connect(self._on_archetype_selected)
+
+            # Coluna 4: Espécies + Ficha Taxonômica
+            col4 = QWidget()
+            c4v = QVBoxLayout(col4)
+            c4v.setContentsMargins(0, 0, 0, 0)
+            c4v.setSpacing(6)
+            lbl4 = QLabel("4. 🔬 ESPÉCIE / TÁXON & FICHA")
+            lbl4.setObjectName("launcherAccent")
+            c4v.addWidget(lbl4)
+
+            self.list_species = QListWidget()
+            self.list_species.setObjectName("taxList")
+            self.list_species.setAlternatingRowColors(True)
+            self.list_species.setMaximumHeight(165)
+            self.list_species.currentItemChanged.connect(self._on_species_selected)
+            self.list_species.itemDoubleClicked.connect(lambda _it: self._launch_selected_taxon())
+            c4v.addWidget(self.list_species)
+
+            self.taxon_card = QFrame()
+            self.taxon_card.setObjectName("blueGlassCard")
+            tcv = QVBoxLayout(self.taxon_card)
+            tcv.setContentsMargins(12, 10, 12, 10)
+            tcv.setSpacing(6)
+            self.card_title = QLabel("")
+            self.card_title.setStyleSheet("font-size: 15px; font-weight: 900;")
+            self.card_binomial = QLabel("")
+            self.card_binomial.setObjectName("launcherAccent")
+            self.card_tagline = QLabel("")
+            self.card_tagline.setWordWrap(True)
+            self.card_modules = QLabel("")
+            self.card_modules.setWordWrap(True)
+            self.card_modules.setObjectName("launcherMuted")
+            self.card_knobs = QLabel("")
+            self.card_knobs.setWordWrap(True)
+            self.card_knobs.setObjectName("launcherMuted")
+            tcv.addWidget(self.card_title)
+            tcv.addWidget(self.card_binomial)
+            tcv.addWidget(self.card_tagline)
+            tcv.addWidget(self.card_modules)
+            tcv.addWidget(self.card_knobs)
+            tcv.addStretch()
+            c4v.addWidget(self.taxon_card, 1)
+
+            mg.addWidget(col4, 0, 3)
+            mg.setColumnStretch(0, 2)
+            mg.setColumnStretch(1, 2)
+            mg.setColumnStretch(2, 2)
+            mg.setColumnStretch(3, 3)
+            vbox.addWidget(mid_glass, 1)
+
+            # --- Barra Inferior: Gerenciador .ZIP (Carregar/Descarregar/Importar/Exportar) + Iniciar ---
+            bot_glass = QFrame()
+            bot_glass.setObjectName("blueGlassPanel")
+            bh = QHBoxLayout(bot_glass)
+            bh.setContentsMargins(14, 10, 14, 10)
+            bh.setSpacing(8)
+
+            self.btn_toggle_family = QPushButton("🔌 Descarregar Família")
+            self.btn_toggle_family.clicked.connect(self._toggle_selected_family_loaded)
+
+            btn_import_zip = QPushButton("📦 Importar Módulo (.zip)")
+            btn_import_zip.clicked.connect(self._import_zip_dialog)
+
+            btn_export_zip = QPushButton("💾 Exportar Família (.zip)")
+            btn_export_zip.clicked.connect(self._export_zip_dialog)
+
+            self.zip_status_lbl = QLabel("Módulos carregados sob demanda.")
+            self.zip_status_lbl.setObjectName("launcherMuted")
+
+            self.btn_articulate = QPushButton("▶ ARTICULAR COM ESTE TÁXON")
+            self.btn_articulate.setObjectName("articulateBtn")
+            self.btn_articulate.setMinimumHeight(46)
+            self.btn_articulate.clicked.connect(self._launch_selected_taxon)
+
+            bh.addWidget(self.btn_toggle_family)
+            bh.addWidget(btn_import_zip)
+            bh.addWidget(btn_export_zip)
+            bh.addWidget(self.zip_status_lbl, 1)
+            bh.addWidget(self.btn_articulate)
+            vbox.addWidget(bot_glass)
+
             return page
 
+        def _make_tax_col(self, grid: QGridLayout, col: int, title: str) -> QListWidget:
+            box = QWidget()
+            vl = QVBoxLayout(box)
+            vl.setContentsMargins(0, 0, 0, 0)
+            vl.setSpacing(6)
+            lbl = QLabel(title)
+            lbl.setObjectName("launcherAccent")
+            lw = QListWidget()
+            lw.setObjectName("taxList")
+            lw.setAlternatingRowColors(True)
+            vl.addWidget(lbl)
+            vl.addWidget(lw, 1)
+            grid.addWidget(box, 0, col)
+            return lw
+
+        # --- Navegação da Árvore Taxonômica ---
+        def _populate_taxonomy_tree(self, select_taxon_id: str | None = None) -> None:
+            target = self.registry.get(select_taxon_id) if select_taxon_id else None
+            self.list_kingdoms.blockSignals(True)
+            self.list_kingdoms.clear()
+            for k in self.registry.kingdoms():
+                self.list_kingdoms.addItem(k)
+            self.list_kingdoms.blockSignals(False)
+
+            row_k = 0
+            if target is not None:
+                for i in range(self.list_kingdoms.count()):
+                    if self.list_kingdoms.item(i).text() == target.kingdom:
+                        row_k = i
+                        break
+            if self.list_kingdoms.count() > 0:
+                self.list_kingdoms.setCurrentRow(row_k)
+                self._on_kingdom_selected(self.list_kingdoms.currentItem(), None, target_taxon=target)
+
+        def _on_kingdom_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
+            if cur is None:
+                return
+            kingdom = cur.text()
+            self.list_families.blockSignals(True)
+            self.list_families.clear()
+            fams = self.registry.families_in_kingdom(kingdom)
+            row_f = 0
+            for idx, (fid, fname, loaded, cnt, src_zip) in enumerate(fams):
+                badge = "●" if loaded else "○ OFF"
+                src_tag = f" [{src_zip}]" if src_zip != "builtin" else ""
+                it = QListWidgetItem(f"{badge} {fname} ({cnt}){src_tag}")
+                it.setData(Qt.ItemDataRole.UserRole, fid)
+                self.list_families.addItem(it)
+                if target_taxon is not None and fid == target_taxon.family_id:
+                    row_f = idx
+            self.list_families.blockSignals(False)
+            if self.list_families.count() > 0:
+                self.list_families.setCurrentRow(row_f)
+                self._on_family_selected(self.list_families.currentItem(), None, target_taxon=target_taxon)
+
+        def _on_family_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
+            if cur is None:
+                return
+            fid = str(cur.data(Qt.ItemDataRole.UserRole))
+            self._selected_family_id = fid
+            loaded = self.registry.is_family_loaded(fid)
+            self.btn_toggle_family.setText("🔌 Descarregar Família" if loaded else "⚡ Carregar Família")
+
+            self.list_archetypes.blockSignals(True)
+            self.list_archetypes.clear()
+            archs = self.registry.archetypes_in_family(fid)
+            row_a = 0
+            for idx, arch in enumerate(archs):
+                specs = self.registry.species_in_archetype(fid, arch)
+                icon = specs[0].icon if specs else "🧬"
+                it = QListWidgetItem(f"{icon} {arch}")
+                it.setData(Qt.ItemDataRole.UserRole, arch)
+                self.list_archetypes.addItem(it)
+                if target_taxon is not None and arch == target_taxon.archetype:
+                    row_a = idx
+            self.list_archetypes.blockSignals(False)
+            if self.list_archetypes.count() > 0:
+                self.list_archetypes.setCurrentRow(row_a)
+                self._on_archetype_selected(self.list_archetypes.currentItem(), None, target_taxon=target_taxon)
+
+        def _on_archetype_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
+            if cur is None:
+                return
+            arch = str(cur.data(Qt.ItemDataRole.UserRole))
+            specs = self.registry.species_in_archetype(self._selected_family_id, arch)
+            self.list_species.blockSignals(True)
+            self.list_species.clear()
+            row_s = 0
+            for idx, sp in enumerate(specs):
+                it = QListWidgetItem(f"{sp.icon} {sp.species_name}")
+                it.setData(Qt.ItemDataRole.UserRole, sp.id)
+                self.list_species.addItem(it)
+                if target_taxon is not None and sp.id == target_taxon.id:
+                    row_s = idx
+            self.list_species.blockSignals(False)
+            if self.list_species.count() > 0:
+                self.list_species.setCurrentRow(row_s)
+                self._on_species_selected(self.list_species.currentItem(), None)
+
+        def _on_species_selected(self, cur, _prev) -> None:
+            if cur is None:
+                return
+            tid = str(cur.data(Qt.ItemDataRole.UserRole))
+            spec = self.registry.get(tid)
+            if spec is None:
+                return
+            self._preview_taxon = spec
+            loaded = self.registry.is_family_loaded(spec.family_id)
+            self.card_title.setText(f"{spec.icon} {spec.archetype} — {spec.species_name}")
+            c_col = self._skin_tokens.get("accent", spec.accent_color) if self._skin_tokens.get("is_light") else spec.accent_color
+            self.card_title.setStyleSheet(f"font-size: 15px; font-weight: 900; color: {c_col};")
+            self.card_binomial.setText(f"{spec.binomial}  ·  {spec.order}")
+            self.card_tagline.setText(spec.tagline)
+            self.card_modules.setText(
+                f"Módulos montados sob demanda: {', '.join(spec.default_tabs)}  |  Origem: {spec.source_zip}"
+            )
+            knobs_txt = " · ".join(f"{k.upper()} {v}%" for k, v in spec.knobs.items())
+            self.card_knobs.setText(f"Assinatura de Knobs: {knobs_txt}")
+
+            self.btn_articulate.setEnabled(loaded)
+            self.btn_articulate.setText(
+                f"▶ ARTICULAR: {spec.archetype.upper()}"
+                if loaded
+                else "○ FAMÍLIA DESCARREGADA — CLIQUE EM 'CARREGAR FAMÍLIA'"
+            )
+
+        def _on_tax_search(self, text: str) -> None:
+            needle = text.strip().lower()
+            if not needle:
+                return
+            for sp in self.registry.all_taxa():
+                hay = f"{sp.kingdom} {sp.family_name} {sp.archetype} {sp.species_name} {sp.binomial} {sp.tagline}".lower()
+                if needle in hay:
+                    self._populate_taxonomy_tree(select_taxon_id=sp.id)
+                    break
+
+        # --- Módulos .ZIP (Carregar / Descarregar / Importar / Exportar) ---
+        def _toggle_selected_family_loaded(self) -> None:
+            fid = self._selected_family_id
+            new_state = not self.registry.is_family_loaded(fid)
+            self.registry.set_family_loaded(fid, new_state)
+            self.zip_status_lbl.setText(
+                f"✓ Família '{fid}' {'CARREGADA' if new_state else 'DESCARREGADA'}."
+            )
+            self._populate_taxonomy_tree(select_taxon_id=self._preview_taxon.id)
+
+        def _export_zip_dialog(self) -> None:
+            fid = self._selected_family_id
+            default_name = f"{fid}.zip"
+            path, _ = QFileDialog.getSaveFileName(self, "Exportar Família Modular (.zip)", default_name, "ZIP (*.zip)")
+            if not path:
+                return
+            try:
+                count = self.registry.export_family_zip(fid, Path(path))
+                self.zip_status_lbl.setText(f"💾 Pacote exportado: {Path(path).name} ({count} táxons).")
+            except Exception as exc:
+                QMessageBox.warning(self, "Erro ao exportar .zip", str(exc))
+
+        def _import_zip_dialog(self) -> None:
+            path, _ = QFileDialog.getOpenFileName(self, "Importar Pacote Taxonômico (.zip)", "", "ZIP (*.zip)")
+            if not path:
+                return
+            try:
+                specs = self.registry.import_module_zip(Path(path))
+                self.zip_status_lbl.setText(f"📦 Módulo carregado: {Path(path).name} (+{len(specs)} táxons).")
+                self._populate_taxonomy_tree(select_taxon_id=specs[0].id)
+            except Exception as exc:
+                QMessageBox.warning(self, "Erro ao importar .zip", str(exc))
+
+        def _launch_selected_taxon(self) -> None:
+            if not self.registry.is_family_loaded(self._preview_taxon.family_id):
+                self.registry.set_family_loaded(self._preview_taxon.family_id, True)
+            self._enter_studio_with_taxon(self._preview_taxon)
+
+        # ====================================================================
+        # BARRA SUPERIOR & DOCK INFERIOR DO STUDIO MODULAR
+        # ====================================================================
         def _build_studio_topbar(self) -> QFrame:
             bar = QFrame()
             bar.setObjectName("skinBar")
@@ -319,55 +693,60 @@ def launch_app(argv: list[str] | None = None) -> None:
             hl.setContentsMargins(10, 5, 10, 5)
             hl.setSpacing(8)
 
-            btn_menu = QPushButton("⬅ Menu")
+            btn_menu = QPushButton("🧬 Taxonomia")
+            btn_menu.setToolTip("Voltar ao Menu Translúcido Azul para trocar de Arquétipo/Táxon ou Módulos .zip")
             btn_menu.clicked.connect(lambda: self.stack.setCurrentIndex(0))
-            self.top_mode_lbl = QLabel("⚡ LAZY_BOY")
-            self.top_mode_lbl.setStyleSheet("font-weight: 800;")
+
+            self.top_taxon_lbl = QLabel("☄️ Destruidor de Mundos")
+            self.top_taxon_lbl.setObjectName("topTaxonBadge")
+
+            self.btn_studio_ui_mode = QPushButton("✨ Visual")
+            self.btn_studio_ui_mode.setCheckable(True)
+            self.btn_studio_ui_mode.setChecked(self._ui_mode == "visual")
+            self.btn_studio_ui_mode.clicked.connect(self._toggle_studio_ui_mode)
+
+            self.btn_all_modules = QPushButton("📦 Todos Módulos")
+            self.btn_all_modules.setCheckable(True)
+            self.btn_all_modules.setToolTip("Mostrar ou ocultar módulos extras fora do escopo do táxon atual")
+            self.btn_all_modules.toggled.connect(self._on_toggle_all_modules)
+
+            self.top_hud_combo = QComboBox()
+            for hid, hlbl in (("compacto", "🔹 HUD P"), ("padrao", "🔷 HUD M"), ("expandido", "💠 HUD G")):
+                self.top_hud_combo.addItem(hlbl, hid)
+            self.top_hud_combo.currentIndexChanged.connect(self._on_top_hud_changed)
 
             self.top_skin_combo = QComboBox()
             for sid, desc in self._skins.items():
                 self.top_skin_combo.addItem(desc.name, sid)
             self.top_skin_combo.currentIndexChanged.connect(self._on_top_skin_changed)
 
-            self.top_perf_combo = QComboBox()
-            for pid in PERF_PROFILES:
-                self.top_perf_combo.addItem(pid.upper(), pid)
-            self.top_perf_combo.currentIndexChanged.connect(self._on_top_perf_changed)
-
-            self.top_zoom_combo = QComboBox()
-            for pct, lbl in ((100, "🔍 100%"), (115, "🔍 115%"), (130, "🔍 130%")):
-                self.top_zoom_combo.addItem(lbl, pct)
-            self.top_zoom_combo.setCurrentIndex(1)
-            self.top_zoom_combo.setToolTip("Escala global de fonte e botões")
-            self.top_zoom_combo.currentIndexChanged.connect(self._on_zoom_changed)
-
-            self.btn_high_contrast = QPushButton("👁️ Alto Contraste")
-            self.btn_high_contrast.setCheckable(True)
-            self.btn_high_contrast.setChecked(True)
-            self.btn_high_contrast.toggled.connect(self._on_contrast_toggled)
-
-            self.clip_badge = QLabel("CopyCat: OFF")
-            self.clip_badge.setObjectName("launcherMuted")
-            self.btn_swap_v2 = QPushButton("⇄ v1/v2")
-            self.btn_swap_v2.clicked.connect(self._swap_slots)
-            self.btn_paste_v2 = QPushButton("📋 v2")
-            self.btn_paste_v2.clicked.connect(self._paste_v2_now)
-            self.btn_wipe = QPushButton("🧹 Wipe")
-            self.btn_wipe.clicked.connect(self._panic_wipe)
+            btn_save_p = QPushButton("💾 Salvar")
+            btn_save_p.setToolTip("Salvar Projeto (.synthproj) — Ctrl+S")
+            btn_save_p.clicked.connect(lambda: self._save_project_dialog(save_as=False))
+            btn_save_as = QPushButton("📄 Salvar Como")
+            btn_save_as.clicked.connect(lambda: self._save_project_dialog(save_as=True))
+            btn_open_p = QPushButton("📂 Abrir")
+            btn_open_p.setToolTip("Carregar Projeto (.synthproj / .json) — Ctrl+O")
+            btn_open_p.clicked.connect(self._open_project_dialog)
+            btn_cp = QPushButton("🔖 SavePoint")
+            btn_cp.setToolTip("Criar checkpoint nomeado dentro do projeto atual")
+            btn_cp.clicked.connect(self._create_checkpoint_dialog)
+            btn_atlas = QPushButton("📚 Atlas")
+            btn_atlas.setToolTip("Abrir mapa visual Estúdio ↔ Bibliotecas ↔ Agentes ↔ Projeto")
+            btn_atlas.clicked.connect(self._focus_atlas_tab)
 
             hl.addWidget(btn_menu)
-            hl.addWidget(self.top_mode_lbl)
+            hl.addWidget(self.top_taxon_lbl)
+            hl.addWidget(btn_save_p)
+            hl.addWidget(btn_save_as)
+            hl.addWidget(btn_open_p)
+            hl.addWidget(btn_cp)
+            hl.addWidget(btn_atlas)
             hl.addStretch()
-            hl.addWidget(QLabel("Skin:"))
+            hl.addWidget(self.btn_studio_ui_mode)
+            hl.addWidget(self.btn_all_modules)
+            hl.addWidget(self.top_hud_combo)
             hl.addWidget(self.top_skin_combo)
-            hl.addWidget(QLabel("Perf:"))
-            hl.addWidget(self.top_perf_combo)
-            hl.addWidget(self.top_zoom_combo)
-            hl.addWidget(self.btn_high_contrast)
-            hl.addWidget(self.clip_badge)
-            hl.addWidget(self.btn_swap_v2)
-            hl.addWidget(self.btn_paste_v2)
-            hl.addWidget(self.btn_wipe)
             return bar
 
         def _build_bottom_dock(self) -> QFrame:
@@ -377,70 +756,68 @@ def launch_app(argv: list[str] | None = None) -> None:
             hl.setContentsMargins(12, 5, 12, 5)
             hl.setSpacing(8)
 
-            self.dock_status_lbl = QLabel("✨ Pronto — selecione nas abas e clique em Copiar.")
+            self.dock_status_lbl = QLabel("🧬 Articulador pronto.")
             self.dock_status_lbl.setStyleSheet("font-weight: 600;")
 
-            btn_go_stage = QPushButton("✨ Palco Visual")
-            btn_go_stage.clicked.connect(lambda: self.workspace_tabs.setCurrentIndex(0))
+            btn_go_motor = QPushButton("🛰️ MOTOR_HOME")
+            btn_go_motor.clicked.connect(lambda: self.workspace_tabs.setCurrentIndex(0))
+
+            btn_go_stage = QPushButton("✨ Palco")
+            btn_go_stage.clicked.connect(lambda: self.workspace_tabs.setCurrentIndex(1) if self.workspace_tabs.count() > 1 else None)
 
             btn_clear = QPushButton("🧹 Limpar")
             btn_clear.clicked.connect(self._clear_prompt_all)
 
             self.btn_dock_copy = QPushButton("⚡ COPIAR PROMPT (Ctrl+Enter)")
-            self.btn_dock_copy.setStyleSheet(
-                "QPushButton { font-weight: 800; padding: 5px 14px; "
-                "background: #059669; color: #FFFFFF; border-radius: 6px; }"
-                "QPushButton:hover { background: #10B981; }"
-            )
+            self.btn_dock_copy.setObjectName("dockCopyBtn")
             self.btn_dock_copy.clicked.connect(self._copy_final_prompt)
 
             hl.addWidget(self.dock_status_lbl, 1)
+            hl.addWidget(btn_go_motor)
             hl.addWidget(btn_go_stage)
             hl.addWidget(btn_clear)
             hl.addWidget(self.btn_dock_copy)
             return dock
 
-        def _build_workspace_tabs(self) -> None:
-            if self.studio is None or self.workspace_tabs.count() > 0:
+        # ====================================================================
+        # MONTAGEM MODULAR SOB DEMANDA DAS ABAS DO TÁXON
+        # ====================================================================
+        def _ensure_core_widgets(self) -> None:
+            if self.studio is not None:
                 return
+            # Mantém SynthPromptWindow oculto até ser montado na aba Avançado
+            self.studio = SynthPromptWindow()
+            self.studio.setParent(self._studio_host)
+            self.studio.setWindowFlags(Qt.WindowType.Widget)
+            self.studio.hide()
 
-            # Esconde o campo digitável 'Insira seu problema aqui' no studio avançado
             if hasattr(self.studio, "seed_input") and isinstance(self.studio.seed_input, QLineEdit):
                 self.studio.seed_input.setPlaceholderText("")
                 self.studio.seed_input.hide()
                 for lbl in self.studio.findChildren(QLabel):
                     if "insira seu problema" in lbl.text().lower():
-                        lbl.setText("🎛️ Eixo gerenciado nas abas Palco / Knobs & Listas")
+                        lbl.setText("🧬 Eixo controlado pelo Articulador Taxonômico")
 
-            # Aba 1: Palco Visual Limpo (p5.js + Cartão HTML + Copiar & Limpar)
             self._stage_tab = CleanPromptStageTab(
-                on_open_knobs=lambda: self.workspace_tabs.setCurrentIndex(1),
+                on_open_knobs=self._focus_knobs_tab,
                 on_pull_clipboard=self._pull_clipboard_to_knobs,
                 on_copy_prompt=self._copy_final_prompt,
                 on_clear_prompt=self._clear_prompt_all,
                 parent=self.workspace_tabs,
             )
-
-            # Aba 2: Rack de 8 Knobs + 4 Multi-Listas
             self._knobs_tab = KnobsAndListsTab(
                 studio=self.studio,
                 selector_bar=self._stage_tab.selector_bar,
                 parent=self.workspace_tabs,
             )
-
-            # Aba 3: 32 Microseeds + 22 Diretrizes de Design >lista<
             self._microseeds_tab = MicroseedsDesignTab(
                 on_apply_text=self._apply_text_to_seed,
                 parent=self.workspace_tabs,
             )
-
-            # Aba 4: Ícones de Linguagem, Frameworks & Cola Comandos (Linux/Windows/macOS)
             self._dev_stack_tab = DevStackCommandsTab(
                 on_inject_seed=self._apply_stack_or_cmd_to_seed,
                 parent=self.workspace_tabs,
             )
-
-            # Aba 5: Referência Visual (Ctrl+V / Ctrl+C)
             self._image_tab = ImageStageTab(
                 on_paste_request=self._paste_image_now,
                 on_copy_request=self._copy_image_now,
@@ -448,22 +825,214 @@ def launch_app(argv: list[str] | None = None) -> None:
                 on_cleared=self._on_image_cleared,
                 parent=self.workspace_tabs,
             )
-
-            self.workspace_tabs.addTab(self._stage_tab, "✨ Palco & Copiar")
-            self.workspace_tabs.addTab(self._knobs_tab, "🎛️ Knobs & Listas")
-            self.workspace_tabs.addTab(self._microseeds_tab, "🌱 Microseeds & Design")
-            self.workspace_tabs.addTab(self._dev_stack_tab, "💻 Stack & Comandos")
-            self.workspace_tabs.addTab(self._image_tab, "🖼️ Imagem (Ctrl+V)")
-            self.workspace_tabs.addTab(self.studio, "🎭 Avançado (Papéis & Auditoria)")
-
+            self._epistemic_tab = EpistemicAndAtlasTab(
+                on_inject_directive=self._inject_epistemic_directive,
+                on_restore_checkpoint=self._restore_checkpoint_dialog,
+                parent=self.workspace_tabs,
+            )
+            self._epistemic_tab.directiveChanged.connect(self._on_epistemic_directive_changed)
+            self._epistemic_tab.projectNotesChanged.connect(lambda _t: self._mark_project_dirty())
+            self._motor_home_tab = MotorHomeTab(
+                lua_bridge=self._lua_bridge,
+                skins_map=self._skins,
+                on_knob_changed=self._on_motor_home_knob_changed,
+                on_epistemic_changed=self._on_motor_home_epistemic_changed,
+                on_reset_baseline=self._reset_knobs_to_taxon_baseline,
+                on_ui_mode_changed=self._set_ui_mode,
+                on_hud_changed=self._set_hud_size,
+                on_contrast_changed=self._set_high_contrast,
+                on_all_modules_changed=self._on_toggle_all_modules_from_switch,
+                on_skin_selected=self._select_skin_global,
+                on_skin_cycle=self._cycle_skin,
+                parent=self.workspace_tabs,
+            )
+            for _kw in getattr(self._knobs_tab, "knobs", {}).values():
+                if hasattr(_kw, "valueChanged"):
+                    _kw.valueChanged.connect(lambda *_a: self._refresh_motor_home())
+            self._game_deck = GameNavDeck(
+                tabs=self.workspace_tabs,
+                on_cycle_skin=self._cycle_skin,
+                on_toggle_focus=self._motor_home_tab.toggle_focus_mode,
+                on_toggle_drawer=self._motor_home_tab.toggle_drawer,
+                on_toggle_knowledge=self._on_toggle_knowledge_switch,
+                on_open_module=self._open_module_fullscreen,
+                on_close_current_module=self._close_current_knowledge_module,
+                get_knowledge_catalog=self._knowledge_menu_state,
+                parent=self,
+            )
+            self._game_deck.attach_above_tabs()
+            from PyQt6.QtCore import QTimer as _QTimer
+            _QTimer.singleShot(0, self._quarantine_orphan_modules)
             if hasattr(self.studio, "output_edit"):
                 self.studio.output_edit.textChanged.connect(self._on_studio_output_changed)
 
+        def _mount_tabs_for_taxon(self, taxon: TaxonSpec, show_all: bool = False) -> None:
+            self._ensure_core_widgets()
+            # Limpa abas sem destruir os widgets reutilizáveis
+            while self.workspace_tabs.count() > 0:
+                w = self.workspace_tabs.widget(0)
+                self.workspace_tabs.removeTab(0)
+                if w is not None and w is self._specialized_tab:
+                    w.deleteLater()
+                    self._specialized_tab = None
+                elif w is not None:
+                    w.hide()
+
+            # Constrói o módulo especializado específico do táxon
+            if taxon.specialized_tool == "osint_destroyer":
+                self._specialized_tab = DestruidorDeMundosTab(
+                    taxon=taxon,
+                    on_inject_prompt=self._apply_text_to_seed,
+                    parent=self.workspace_tabs,
+                )
+                spec_label = f"{taxon.icon} Lab OSINT & Extração"
+            else:
+                self._specialized_tab = ArchetypeWorkbenchTab(
+                    taxon=taxon,
+                    on_inject_prompt=self._apply_text_to_seed,
+                    parent=self.workspace_tabs,
+                )
+                spec_label = f"{taxon.icon} {taxon.archetype}"
+
+            catalog = [
+                ("motor_home", self._motor_home_tab, "🛰️ MOTOR_HOME · 3D"),
+                ("stage", self._stage_tab, "✨ Palco & Copiar"),
+                ("specialized", self._specialized_tab, spec_label),
+                ("knobs", self._knobs_tab, "🎛️ Knobs & Listas"),
+                ("epistemic", self._epistemic_tab, "🧪 Motor Epistêmico & Atlas"),
+                ("microseeds", self._microseeds_tab, "🌱 Microseeds & Design"),
+                ("stack", self._dev_stack_tab, "💻 Stack & Comandos"),
+                ("image", self._image_tab, "🖼️ Imagem (Ctrl+V)"),
+                ("avancado", self.studio, "🎭 Avançado"),
+            ]
+
+            self._module_catalog_map = {k: (w, lbl) for k, w, lbl in catalog}
+            allowed = set(self._core_module_keys)
+            if self._knowledge_mode_enabled:
+                allowed |= set(self._requested_knowledge_modules)
+            if self._mounted_all_tabs:
+                allowed = set(self._module_catalog_map.keys())
+            for _mk, _mw, _mlbl in catalog:
+                if _mw is not None and _mk not in allowed:
+                    _mw.hide()
+                    if _mw.parentWidget() is not self._module_vault:
+                        _mw.setParent(self._module_vault)
+                    _mw.hide()
+            for key, widget, label in catalog:
+                if widget is None:
+                    continue
+                if show_all or key in allowed:
+                    widget.show()
+                    self.workspace_tabs.addTab(widget, label)
+
+            self.workspace_tabs.setCurrentIndex(0)
+
+        def _enter_studio_with_taxon(self, taxon: TaxonSpec) -> None:
+            self._active_taxon = taxon
+            self.v1_prefs.selected_taxon_id = taxon.id
+            self._persist_all_prefs()
+
+            self._mount_tabs_for_taxon(taxon, show_all=self._mounted_all_tabs)
+
+            # Atualiza badge de táxon no topo
+            self.top_taxon_lbl.setText(f"{taxon.icon} {taxon.archetype} · {taxon.species_name}")
+            self._style_top_taxon_badge()
+            self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // {taxon.archetype} ({taxon.binomial})")
+
+            # Sincroniza combos do topo
+            for combo, val in ((self.top_skin_combo, self._selected_skin), (self.top_hud_combo, self._hud_size)):
+                idx = combo.findData(val)
+                if idx >= 0:
+                    combo.blockSignals(True)
+                    combo.setCurrentIndex(idx)
+                    combo.blockSignals(False)
+
+            # Aplica assinatura de Knobs + Diretiva do Táxon
+            self._prompt_cleared = False
+            if hasattr(self, "_knobs_tab"):
+                if hasattr(self._knobs_tab, "set_taxon_context"):
+                    self._knobs_tab.set_taxon_context(taxon.system_directive, taxon.knobs)
+                else:
+                    self._knobs_tab.apply_knob_values(taxon.knobs)
+                    self._apply_text_to_seed(taxon.system_directive, append=True)
+
+            if self.studio is not None and hasattr(self.studio, "btn_copy"):
+                self.studio.btn_copy.setText(_detect_clipboard_label())
+
+            if hasattr(self, "_epistemic_tab") and hasattr(self, "_knobs_tab"):
+                self._knobs_tab.set_epistemic_context(self._epistemic_tab.compile_current_directive())
+
+            self._apply_ui_mode_to_stage()
+            self.apply_skin(self._selected_skin)
+            self._refresh_atlas_view()
+            self._update_window_title()
+            self._sync_stage_from_studio()
+            self.stack.setCurrentIndex(1)
+
+        # --- Modo Visual vs. Discreto & Tamanho dos HUDs ---
+        def _set_ui_mode(self, mode: str) -> None:
+            self._ui_mode = mode
+            self.btn_mode_visual.setChecked(mode == "visual")
+            self.btn_mode_discreto.setChecked(mode == "discreto")
+            self.btn_studio_ui_mode.setChecked(mode == "visual")
+            self.btn_studio_ui_mode.setText("✨ Visual" if mode == "visual" else "🕶️ Discreto")
+            self._persist_all_prefs()
+            self._apply_ui_mode_to_stage()
+            self._refresh_motor_home()
+
+        def _toggle_studio_ui_mode(self) -> None:
+            self._set_ui_mode("visual" if self.btn_studio_ui_mode.isChecked() else "discreto")
+
+        def _apply_ui_mode_to_stage(self) -> None:
+            if not hasattr(self, "_stage_tab"):
+                return
+            if self._ui_mode == "discreto":
+                self._stage_tab.sync_fps_preset(0)
+                self._stage_tab.view_stack.setCurrentIndex(1)  # Cartão Limpo sem distração
+            else:
+                ms = 16 if self._selected_perf == "alta_perf" else 33
+                self._stage_tab.sync_fps_preset(ms)
+                self._stage_tab.view_stack.setCurrentIndex(0)  # Palco Generativo
+
+        def _on_launcher_hud_changed(self) -> None:
+            hid = str(self.launcher_hud_combo.currentData() or "padrao")
+            self._set_hud_size(hid)
+
+        def _on_top_hud_changed(self) -> None:
+            hid = str(self.top_hud_combo.currentData() or "padrao")
+            self._set_hud_size(hid)
+
+        def _set_hud_size(self, hid: str) -> None:
+            self._hud_size = hid
+            self._font_scale_pct = hud_scale_from_size(hid)
+            self._persist_all_prefs()
+            self.apply_skin(self._selected_skin)
+
+        def _apply_window_opacity(self, pct: int) -> None:
+            self._opacity_pct = max(82, min(100, int(pct)))
+            self.lbl_opacity.setText(f"Translucidez: {self._opacity_pct}%")
+            self.setWindowOpacity(self._opacity_pct / 100.0)
+            self._persist_all_prefs()
+
+        def _on_toggle_all_modules(self, checked: bool) -> None:
+            self._mounted_all_tabs = bool(checked)
+            self._mount_tabs_for_taxon(self._active_taxon, show_all=self._mounted_all_tabs)
+            self._sync_stage_from_studio()
+
+        def _focus_knobs_tab(self) -> None:
+            if not hasattr(self, "_knobs_tab"):
+                return
+            idx = self.workspace_tabs.indexOf(self._knobs_tab)
+            if idx < 0:
+                self._knobs_tab.show()
+                idx = self.workspace_tabs.addTab(self._knobs_tab, "🎛️ Knobs & Listas")
+            self.workspace_tabs.setCurrentIndex(idx)
+
+        # --- Sincronia do Palco & Síntese ---
         def _on_studio_output_changed(self) -> None:
             if self.studio is None or not hasattr(self.studio, "output_edit"):
                 return
-            txt = self.studio.output_edit.toPlainText()
-            if txt.strip():
+            if self.studio.output_edit.toPlainText().strip():
                 self._prompt_cleared = False
             self._sync_stage_from_studio()
 
@@ -476,19 +1045,19 @@ def launch_app(argv: list[str] | None = None) -> None:
             knobs_vals = (
                 {k: w.value() for k, w in self._knobs_tab.knobs.items()}
                 if hasattr(self, "_knobs_tab")
-                else {}
+                else self._active_taxon.knobs
             )
-            headline = self._stage_tab.selector_bar.problem_combo.currentText() or "Prompt Sintetizado"
+            headline = f"{self._active_taxon.icon} {self._active_taxon.archetype} — {self._active_taxon.species_name}"
             pills: list[str] = [
-                self._stage_tab.selector_bar.cat_combo.currentText(),
+                self._active_taxon.binomial,
                 self._stage_tab.selector_bar.list_mode_combo.currentText(),
             ]
             if self._active_stack_badge:
                 pills.append(self._active_stack_badge)
             if hasattr(self, "_image_tab") and self._image_tab.summary_badge():
                 pills.append(self._image_tab.summary_badge())
-            if self._selected_mode == "ultra_paranoid":
-                pills.append("🛡️ Auditoria FULL")
+            if hasattr(self, "_epistemic_tab") and self._epistemic_tab.summary_badge():
+                pills.append(self._epistemic_tab.summary_badge())
 
             list_counts = (
                 len(self._knobs_tab.list_domains.selectedItems()),
@@ -496,14 +1065,19 @@ def launch_app(argv: list[str] | None = None) -> None:
                 len(self._knobs_tab.list_constraints.selectedItems()),
             ) if hasattr(self, "_knobs_tab") else (0, 0, 0)
 
+            genome_mode = (
+                "ultra_paranoid"
+                if self._active_taxon.archetype in ("Destruidor de Mundos", "Cético Extremista", "Prompt Destroyer")
+                else "lazy_boy"
+            )
             self._stage_tab.set_prompt_state(
                 prompt_text=raw_text,
-                mode=self._selected_mode,
+                mode=genome_mode,
                 cleared=self._prompt_cleared,
                 headline=headline,
                 pills=pills,
                 knobs=knobs_vals,
-                category=self._stage_tab.selector_bar.cat_combo.currentText(),
+                category=self._active_taxon.kingdom,
                 list_mode=self._stage_tab.selector_bar.list_mode_combo.currentText(),
                 stack_badge=self._active_stack_badge,
                 has_image=bool(hasattr(self, "_image_tab") and self._image_tab.current_image() is not None),
@@ -513,13 +1087,14 @@ def launch_app(argv: list[str] | None = None) -> None:
             words = len(raw_text.split()) if raw_text.strip() else 0
             tokens = int(words * 1.32)
             if self._prompt_cleared or not raw_text.strip():
-                self.dock_status_lbl.setText("🧹 Palco limpo — selecione um eixo, knob ou microseed.")
+                self.dock_status_lbl.setText("🧹 Palco limpo — selecione no módulo do táxon ou nos knobs.")
                 self.btn_dock_copy.setEnabled(False)
             else:
                 self.dock_status_lbl.setText(
-                    f"✨ Pronto p/ copiar · {words} palavras (~{tokens} tokens) · {headline[:60]}"
+                    f"{self._active_taxon.icon} {self._active_taxon.archetype} · {words} palavras (~{tokens} tokens)"
                 )
                 self.btn_dock_copy.setEnabled(True)
+            self._refresh_motor_home()
 
         def _apply_text_to_seed(self, text: str, append: bool = True) -> None:
             if self.studio is None or not hasattr(self.studio, "seed_input"):
@@ -529,12 +1104,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             merged = f"{cur} | {text}" if (append and cur) else text
             self.studio.seed_input.setText(merged)
             if hasattr(self.studio, "recompile_prompt"):
-                allow_auto = (
-                    self._selected_mode == "lazy_boy"
-                    and hasattr(self.studio, "auto_copy_chk")
-                    and self.studio.auto_copy_chk.isChecked()
-                )
-                self.studio.recompile_prompt(auto_copy=allow_auto)
+                self.studio.recompile_prompt(auto_copy=False)
             self._sync_stage_from_studio()
 
         def _apply_stack_or_cmd_to_seed(self, text: str, append: bool = True) -> None:
@@ -572,19 +1142,16 @@ def launch_app(argv: list[str] | None = None) -> None:
             text = self.studio.output_edit.toPlainText() if hasattr(self.studio, "output_edit") else ""
             if not text.strip():
                 return
-
-            def _qt_fb(s: str) -> None:
-                cb = QApplication.clipboard()
-                if cb is not None:
-                    cb.setText(s)
-
-            backend = copy_text(text, qt_fallback=_qt_fb)
-            msg = f"✓ Prompt copiado ({backend})! Cole com Ctrl+V."
+            backend = copy_text(
+                text,
+                qt_fallback=lambda s: QApplication.clipboard().setText(s) if QApplication.clipboard() else None,
+            )
+            msg = f"✓ Prompt de {self._active_taxon.archetype} copiado ({backend})! Cole com Ctrl+V."
             self.dock_status_lbl.setText(msg)
             if hasattr(self, "_stage_tab"):
                 self._stage_tab.flash_copied(msg)
 
-        # --- Imagem Clipboard (Ctrl+V / Ctrl+C em qualquer aba) ---
+        # --- Imagem Clipboard (Ctrl+V / Ctrl+C) ---
         def _install_image_clipboard_filter(self) -> None:
             app_inst = QApplication.instance()
             if app_inst is None or self._image_filter is not None:
@@ -596,13 +1163,13 @@ def launch_app(argv: list[str] | None = None) -> None:
             )
             self._image_filter.image_pasted.connect(self._on_image_pasted)
             self._image_filter.image_copied.connect(
-                lambda dims: self.dock_status_lbl.setText(f"📋 Imagem copiada p/ clipboard ({dims}).")
+                lambda dims: self.dock_status_lbl.setText(f"📋 Imagem copiada ({dims}).")
             )
             app_inst.installEventFilter(self._image_filter)
 
         def _paste_image_now(self) -> None:
             if self._image_filter is None or not self._image_filter.try_paste_image():
-                self.dock_status_lbl.setText("Nenhuma imagem encontrada no clipboard.")
+                self.dock_status_lbl.setText("Nenhuma imagem no clipboard.")
 
         def _copy_image_now(self) -> None:
             if self._image_filter is not None:
@@ -613,9 +1180,12 @@ def launch_app(argv: list[str] | None = None) -> None:
                 return
             self._image_tab.set_image(image, source)
             idx = self.workspace_tabs.indexOf(self._image_tab)
-            if idx >= 0:
+            if idx < 0:
+                self._image_tab.show()
+                idx = self.workspace_tabs.addTab(self._image_tab, "🖼️ Imagem (1)")
+            else:
                 self.workspace_tabs.setTabText(idx, "🖼️ Imagem (1)")
-            self.dock_status_lbl.setText(f"🖼️ Imagem carregada ({image.width()}x{image.height()} px) — aba Imagem.")
+            self.dock_status_lbl.setText(f"🖼️ Imagem carregada ({image.width()}x{image.height()} px).")
             self._sync_stage_from_studio()
 
         def _on_image_cleared(self) -> None:
@@ -625,253 +1195,656 @@ def launch_app(argv: list[str] | None = None) -> None:
                     self.workspace_tabs.setTabText(idx, "🖼️ Imagem (Ctrl+V)")
             self._sync_stage_from_studio()
 
-        # --- Menu / Skins / Perf / Modos ---
-        def _pick_mode(self, mode_id: str) -> None:
-            self._selected_mode = mode_id
-            self._sync_mode_cards()
+        # --- Skins & Persistência ---
+        def _select_skin_global(self, sid: str) -> None:
+            if not sid or sid not in self._skins:
+                return
+            self._selected_skin = str(sid)
+            self.apply_skin(self._selected_skin)
+            self._persist_all_prefs()
 
-        def _sync_mode_cards(self) -> None:
-            for mid, card in self._mode_cards.items():
-                card.setProperty("selected", mid == self._selected_mode)
-                card.style().unpolish(card)
-                card.style().polish(card)
+        def _cycle_skin(self, delta: int) -> None:
+            ids = list(self._skins.keys())
+            if not ids:
+                return
+            cur = ids.index(self._selected_skin) if self._selected_skin in ids else 0
+            self._select_skin_global(ids[(cur + delta) % len(ids)])
 
         def _on_launcher_skin_changed(self) -> None:
             sid = self.launcher_skin_combo.currentData()
             if sid:
-                self._selected_skin = str(sid)
-                self.apply_skin(self._selected_skin)
-
-        def _on_launcher_perf_changed(self) -> None:
-            pid = self.launcher_perf_combo.currentData()
-            if pid:
-                self._selected_perf = str(pid)
+                self._select_skin_global(str(sid))
 
         def _on_top_skin_changed(self) -> None:
             sid = self.top_skin_combo.currentData()
             if sid and sid != self._selected_skin:
-                self._selected_skin = str(sid)
-                self.apply_skin(self._selected_skin)
-                self._persist_settings()
+                self._select_skin_global(str(sid))
 
-        def _on_top_perf_changed(self) -> None:
-            pid = self.top_perf_combo.currentData()
-            if pid and pid != self._selected_perf:
-                self._selected_perf = str(pid)
-                self._apply_perf_to_studio()
-                self._persist_settings()
-
-        def _apply_experimental_gate(self) -> None:
-            if not self.exp_enable_chk.isChecked():
-                self.settings.experimental.ultra_copy_cat = False
-                self.settings.experimental.risk_ack_sha256 = ""
-                self.settings.experimental.allow_ctrl_b_override = False
-                self._panic_wipe()
-                self.exp_status_lbl.setText("Status: DESARMADO (seguro)")
-                self._persist_settings()
-                return
-            if not verify_risk_ack(self.exp_ack_input.text()):
-                self.exp_enable_chk.setChecked(False)
-                self.exp_status_lbl.setText(f"Bloqueado: digite exatamente '{EXPERIMENTAL_RISK_PHRASE}'.")
-                return
-            self.settings.experimental.ultra_copy_cat = True
-            self.settings.experimental.risk_ack_sha256 = EXPERIMENTAL_RISK_SHA256
-            self.settings.experimental.allow_ctrl_b_override = self.exp_ctrl_b_chk.isChecked()
-            self.settings.experimental.slot2_shortcut = (
-                "Ctrl+B" if self.exp_ctrl_b_chk.isChecked() else "Ctrl+Alt+V"
-            )
-            self.exp_status_lbl.setText(
-                f"Status: ARMADO (v1=Ctrl+V | v2={self.settings.experimental.slot2_shortcut})"
-            )
-            self._persist_settings()
-
-        def _persist_settings(self) -> None:
-            self.settings.mode = self._selected_mode  # type: ignore[assignment]
-            self.settings.perf_profile = self._selected_perf  # type: ignore[assignment]
+        def _persist_all_prefs(self) -> None:
+            self.v1_prefs.selected_taxon_id = self._active_taxon.id
+            self.v1_prefs.ui_mode = self._ui_mode
+            self.v1_prefs.hud_size = self._hud_size
+            self.v1_prefs.window_opacity = self._opacity_pct
+            save_studio_v1_prefs(self.v1_prefs)
             self.settings.skin = self._selected_skin
-            self.settings.skip_launcher = self.skip_launcher_chk.isChecked()
+            self.settings.perf_profile = self._selected_perf  # type: ignore[assignment]
             try:
                 save_runtime_settings(self.settings)
             except OSError:
                 pass
 
-        def _on_zoom_changed(self) -> None:
-            pct = self.top_zoom_combo.currentData()
-            if pct:
-                self._font_scale_pct = int(pct)
-                self.apply_skin(self._selected_skin)
+        # ====================================================================
+        # PROJETOS (.synthproj), SAVEPOINTS, EPISTÊMICO & ATLAS
+        # ====================================================================
+        def _update_window_title(self) -> None:
+            dirty_mark = "*" if self._project_dirty else ""
+            self.setWindowTitle(
+                f"SYNTH-PROMPT v{APP_VERSION} // Projeto: {self._project_name}{dirty_mark} // {self._active_taxon.archetype}"
+            )
 
-        def _on_contrast_toggled(self, checked: bool) -> None:
-            self._high_contrast = bool(checked)
+        def _mark_project_dirty(self) -> None:
+            if not self._project_dirty:
+                self._project_dirty = True
+                self._update_window_title()
+
+        def _focus_atlas_tab(self) -> None:
+            if not hasattr(self, "_epistemic_tab"):
+                return
+            self._refresh_atlas_view()
+            idx = self.workspace_tabs.indexOf(self._epistemic_tab)
+            if idx < 0:
+                self._epistemic_tab.show()
+                idx = self.workspace_tabs.addTab(self._epistemic_tab, "🧪 Motor Epistêmico & Atlas")
+            self.workspace_tabs.setCurrentIndex(idx)
+            self._epistemic_tab.show_atlas_subtab()
+
+        def _refresh_atlas_view(self) -> None:
+            if hasattr(self, "_epistemic_tab"):
+                self._epistemic_tab.refresh_atlas(
+                    self.registry,
+                    self._active_taxon,
+                    self._project_name,
+                    self._current_project_path,
+                    len(self._project_checkpoints),
+                )
+
+        def _on_epistemic_directive_changed(self, directive: str) -> None:
+            if hasattr(self, "_knobs_tab"):
+                self._prompt_cleared = False
+                self._knobs_tab.set_epistemic_context(directive)
+            self._mark_project_dirty()
+            self._refresh_atlas_view()
+            self._sync_stage_from_studio()
+
+        def _inject_epistemic_directive(self, directive: str, merge: bool) -> None:
+            if not directive.strip():
+                self.dock_status_lbl.setText("Ative ao menos 1 lente epistêmica antes de injetar.")
+                return
+            if merge and hasattr(self, "_knobs_tab"):
+                self._prompt_cleared = False
+                self._knobs_tab.set_epistemic_context(directive)
+                self.dock_status_lbl.setText("🧪 Lentes epistêmicas acopladas ao Articulador!")
+            else:
+                self._apply_text_to_seed(directive, append=False)
+                self.dock_status_lbl.setText("🎯 Diretiva epistêmica isolada aplicada no prompt!")
+            self._mark_project_dirty()
+            self._sync_stage_from_studio()
+
+        def _capture_specialized_state(self) -> dict:
+            spec_w = self._specialized_tab
+            if spec_w is None:
+                return {}
+            if hasattr(spec_w, "target_input") and hasattr(spec_w, "list_engines"):
+                return {
+                    "kind": "osint_destroyer",
+                    "target": spec_w.target_input.text(),
+                    "engines": [it.text() for it in spec_w.list_engines.selectedItems()],
+                    "dorks": [it.text() for it in spec_w.list_dorks.selectedItems()],
+                    "scraping": [it.text() for it in spec_w.list_scraping.selectedItems()],
+                    "academic": [it.text() for it in spec_w.list_academic.selectedItems()],
+                    "forensics": [it.text() for it in spec_w.list_img_forensics.selectedItems()],
+                }
+            if hasattr(spec_w, "checklist"):
+                return {
+                    "kind": "archetype",
+                    "checklist": [it.text() for it in spec_w.checklist.selectedItems()],
+                }
+            return {}
+
+        def _restore_specialized_state(self, state: dict) -> None:
+            spec_w = self._specialized_tab
+            if not state or spec_w is None:
+                return
+            kind = state.get("kind")
+            if kind == "osint_destroyer" and hasattr(spec_w, "target_input"):
+                spec_w.target_input.setText(str(state.get("target", "")))
+                for lw, key in (
+                    (spec_w.list_engines, "engines"),
+                    (spec_w.list_dorks, "dorks"),
+                    (spec_w.list_scraping, "scraping"),
+                    (spec_w.list_academic, "academic"),
+                    (spec_w.list_img_forensics, "forensics"),
+                ):
+                    if key in state:
+                        wanted = {str(x) for x in state.get(key, [])}
+                        lw.clearSelection()
+                        for i in range(lw.count()):
+                            if lw.item(i).text() in wanted:
+                                lw.item(i).setSelected(True)
+                if hasattr(spec_w, "_compile_dorks"):
+                    spec_w._compile_dorks()
+            elif kind == "archetype" and hasattr(spec_w, "checklist"):
+                wanted = {str(x) for x in state.get("checklist", [])}
+                spec_w.checklist.clearSelection()
+                for i in range(spec_w.checklist.count()):
+                    if spec_w.checklist.item(i).text() in wanted:
+                        spec_w.checklist.item(i).setSelected(True)
+
+        def _capture_project_snapshot(self) -> dict:
+            return {
+                "active_taxon_id": self._active_taxon.id,
+                "active_family_id": self._active_taxon.family_id,
+                "ui_mode": self._ui_mode,
+                "hud_size": self._hud_size,
+                "window_opacity": self._opacity_pct,
+                "skin": self._selected_skin,
+                "perf_profile": self._selected_perf,
+                "unloaded_families": list(self.v1_prefs.unloaded_families),
+                "mounted_all_tabs": self._mounted_all_tabs,
+                "active_stack_badge": self._active_stack_badge,
+                "prompt_cleared": self._prompt_cleared,
+                "knobs_state": self._knobs_tab.export_state() if hasattr(self, "_knobs_tab") else {},
+                "epistemic_state": self._epistemic_tab.export_state() if hasattr(self, "_epistemic_tab") else {},
+                "specialized_state": self._capture_specialized_state(),
+            }
+
+        def _apply_project_snapshot(self, snap: dict) -> list[str]:
+            warnings: list[str] = []
+            # Restaura bibliotecas descarregadas
+            saved_unloaded = [str(x) for x in snap.get("unloaded_families", [])]
+            self.v1_prefs.unloaded_families = saved_unloaded
+            self.registry._unloaded = set(saved_unloaded)
+
+            # Localiza táxon (se biblioteca externa .zip não estiver instalada, faz fallback seguro)
+            tid = str(snap.get("active_taxon_id", self._active_taxon.id))
+            taxon = self.registry.get(tid)
+            if taxon is None:
+                warnings.append(
+                    f"Táxon '{tid}' não encontrado (verifique se o pacote .zip correspondente foi importado)."
+                )
+                taxon = self.registry.all_taxa()[0]
+            elif not self.registry.is_family_loaded(taxon.family_id):
+                self.registry.set_family_loaded(taxon.family_id, True)
+                warnings.append(f"Biblioteca '{taxon.family_name}' foi remontada automaticamente.")
+
+            # Restaura configurações de UI/HUD/Skin
+            self._ui_mode = str(snap.get("ui_mode", self._ui_mode))
+            if self._ui_mode not in ("visual", "discreto"):
+                self._ui_mode = "visual"
+            self._hud_size = str(snap.get("hud_size", self._hud_size))
+            self._font_scale_pct = hud_scale_from_size(self._hud_size)
+            self._opacity_pct = max(82, min(100, int(snap.get("window_opacity", self._opacity_pct))))
+            self._selected_skin = str(snap.get("skin", self._selected_skin))
+            if self._selected_skin not in self._skins:
+                self._selected_skin = "cyber_glass" if "cyber_glass" in self._skins else next(iter(self._skins))
+            self._selected_perf = str(snap.get("perf_profile", self._selected_perf))
+            self._mounted_all_tabs = bool(snap.get("mounted_all_tabs", False))
+            self.btn_all_modules.blockSignals(True)
+            self.btn_all_modules.setChecked(self._mounted_all_tabs)
+            self.btn_all_modules.blockSignals(False)
+            self._active_stack_badge = str(snap.get("active_stack_badge", ""))
+
+            self.opacity_slider.blockSignals(True)
+            self.opacity_slider.setValue(self._opacity_pct)
+            self.opacity_slider.blockSignals(False)
+            self.lbl_opacity.setText(f"Translucidez: {self._opacity_pct}%")
+            self.setWindowOpacity(self._opacity_pct / 100.0)
+
+            self._enter_studio_with_taxon(taxon)
+
+            if hasattr(self, "_epistemic_tab") and isinstance(snap.get("epistemic_state"), dict):
+                self._epistemic_tab.import_state(snap["epistemic_state"])
+            if hasattr(self, "_knobs_tab") and isinstance(snap.get("knobs_state"), dict):
+                self._knobs_tab.import_state(snap["knobs_state"])
+            if isinstance(snap.get("specialized_state"), dict):
+                self._restore_specialized_state(snap["specialized_state"])
+
+            self._prompt_cleared = bool(snap.get("prompt_cleared", False))
+            if self._prompt_cleared:
+                self._clear_prompt_all()
+            else:
+                self._sync_stage_from_studio()
+
+            self._set_ui_mode(self._ui_mode)
+            self._populate_taxonomy_tree(select_taxon_id=taxon.id)
+            return warnings
+
+        def _refresh_recent_projects_ui(self) -> None:
+            if not hasattr(self, "recent_proj_combo"):
+                return
+            self.recent_proj_combo.clear()
+            recents = load_recent_projects()
+            if not recents:
+                self.recent_proj_combo.addItem("(nenhum projeto recente)", "")
+                return
+            for item in recents:
+                self.recent_proj_combo.addItem(f"{item['name']} · {item['opened_at']}", item["path"])
+
+        def _open_selected_recent_project(self) -> None:
+            p = str(self.recent_proj_combo.currentData() or "")
+            if p:
+                self._load_project_from_path(Path(p))
+
+        def _save_project_dialog(self, save_as: bool = False) -> None:
+            self._ensure_core_widgets()
+            target = self._current_project_path
+            if save_as or target is None:
+                DEFAULT_PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
+                suggested = DEFAULT_PROJECTS_DIR / f"{self._project_name}.synthproj"
+                chosen, _ = QFileDialog.getSaveFileName(
+                    self,
+                    "Salvar Projeto SYNTH-PROMPT (.synthproj)",
+                    str(suggested),
+                    "Projeto Synth-Prompt (*.synthproj);;JSON (*.json)",
+                )
+                if not chosen:
+                    return
+                target = Path(chosen)
+                self._project_name = target.stem
+
+            prompt_txt = (
+                self.studio.output_edit.toPlainText()
+                if (self.studio is not None and hasattr(self.studio, "output_edit") and not self._prompt_cleared)
+                else ""
+            )
+            payload = self._capture_project_snapshot()
+            payload["meta"] = {"project_name": self._project_name}
+            payload["project_notes"] = (
+                self._epistemic_tab.notes_edit.toPlainText() if hasattr(self, "_epistemic_tab") else ""
+            )
+            payload["checkpoints"] = list(self._project_checkpoints)
+            try:
+                saved = save_project_bundle(target, payload, prompt_text=prompt_txt)
+                self._current_project_path = saved
+                self._project_name = saved.stem
+                self._project_dirty = False
+                self._update_window_title()
+                self._refresh_recent_projects_ui()
+                self._refresh_atlas_view()
+                self.dock_status_lbl.setText(f"💾 Projeto salvo: {saved.name}")
+            except Exception as exc:
+                QMessageBox.warning(self, "Erro ao salvar projeto", str(exc))
+
+        def _open_project_dialog(self) -> None:
+            start_dir = str(DEFAULT_PROJECTS_DIR) if DEFAULT_PROJECTS_DIR.exists() else str(Path.home())
+            chosen, _ = QFileDialog.getOpenFileName(
+                self,
+                "Abrir Projeto SYNTH-PROMPT (.synthproj / .json)",
+                start_dir,
+                "Projetos Synth-Prompt (*.synthproj *.json)",
+            )
+            if chosen:
+                self._load_project_from_path(Path(chosen))
+
+        def _load_project_from_path(self, path: Path) -> None:
+            try:
+                raw = load_project_bundle(path)
+            except Exception as exc:
+                QMessageBox.warning(self, "Erro ao abrir projeto", str(exc))
+                return
+
+            self._current_project_path = path.resolve()
+            self._project_name = str(raw.get("meta", {}).get("project_name", path.stem))
+            self._project_checkpoints = [cp for cp in raw.get("checkpoints", []) if isinstance(cp, dict)]
+            warnings = self._apply_project_snapshot(raw)
+            self._project_dirty = False
+            self._update_window_title()
+            self._refresh_recent_projects_ui()
+            self._refresh_atlas_view()
+
+            if warnings:
+                QMessageBox.information(self, "Projeto carregado com avisos", "\n".join(warnings))
+            self.dock_status_lbl.setText(f"📂 Projeto carregado: {self._project_name} ({len(self._project_checkpoints)} SavePoints)")
+
+        def _create_checkpoint_dialog(self) -> None:
+            self._ensure_core_widgets()
+            default_lbl = f"SavePoint_{len(self._project_checkpoints) + 1}_{self._active_taxon.archetype.replace(' ', '_')}"
+            label, ok = QInputDialog.getText(
+                self,
+                "Criar Checkpoint (SavePoint)",
+                "Nome do ponto de restauração dentro do projeto:",
+                text=default_lbl,
+            )
+            if not ok:
+                return
+            prompt_txt = (
+                self.studio.output_edit.toPlainText()
+                if (self.studio is not None and hasattr(self.studio, "output_edit") and not self._prompt_cleared)
+                else ""
+            )
+            cp = make_checkpoint(label, self._capture_project_snapshot(), prompt_txt)
+            self._project_checkpoints.append(cp)
+            self._mark_project_dirty()
+            self._refresh_atlas_view()
+            self.dock_status_lbl.setText(f"🔖 Checkpoint criado: {cp['label']} (total: {len(self._project_checkpoints)})")
+
+        def _restore_checkpoint_dialog(self) -> None:
+            if not self._project_checkpoints:
+                QMessageBox.information(self, "Checkpoints", "Nenhum SavePoint criado ainda neste projeto.")
+                return
+            options = [
+                f"{idx + 1}. {cp.get('label', 'SavePoint')} — {cp.get('timestamp', '')} ({cp.get('prompt_words', 0)} pal.)"
+                for idx, cp in enumerate(self._project_checkpoints)
+            ]
+            choice, ok = QInputDialog.getItem(
+                self,
+                "Restaurar Checkpoint (SavePoint)",
+                "Escolha o ponto para restaurar:",
+                options,
+                len(options) - 1,
+                False,
+            )
+            if not ok or not choice:
+                return
+            idx = options.index(choice)
+            snap = self._project_checkpoints[idx].get("snapshot")
+            if isinstance(snap, dict):
+                self._apply_project_snapshot(snap)
+                self._mark_project_dirty()
+                self._refresh_atlas_view()
+                self.dock_status_lbl.setText(f"⏪ Restaurado: {self._project_checkpoints[idx].get('label', '')}")
+
+        # ====================================================================
+        # MOTOR_HOME: SINCRONIA COM KNOBS, EPISTÊMICO, LUA 3D & SKINS
+        # ====================================================================
+        def _quarantine_orphan_modules(self) -> None:
+            from PyQt6.QtCore import Qt
+            from PyQt6.QtWidgets import QAbstractButton, QStackedWidget, QTabBar, QWidget
+
+            if not hasattr(self, "workspace_tabs") or not hasattr(self, "_module_vault"):
+                return
+            mounted = {
+                self.workspace_tabs.widget(i)
+                for i in range(self.workspace_tabs.count())
+                if self.workspace_tabs.widget(i) is not None
+            }
+            for _k, (_w, _lbl) in self._module_catalog_map.items():
+                if _w is not None and _w not in mounted:
+                    _w.hide()
+                    if _w.parentWidget() is not self._module_vault:
+                        _w.setParent(self._module_vault)
+                    _w.hide()
+            stack_w = self.workspace_tabs.findChild(QStackedWidget, "qt_tabwidget_stackedwidget")
+            containers = [self.workspace_tabs] + ([stack_w] if stack_w is not None else [])
+            corners = {
+                self.workspace_tabs.cornerWidget(Qt.Corner.TopLeftCorner),
+                self.workspace_tabs.cornerWidget(Qt.Corner.TopRightCorner),
+            }
+            for box in containers:
+                for ch in list(box.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)):
+                    if ch in mounted or ch in corners:
+                        continue
+                    if isinstance(ch, (QTabBar, QStackedWidget, QAbstractButton)):
+                        continue
+                    ch.hide()
+                    ch.setParent(self._module_vault)
+                    ch.hide()
+
+        def _knowledge_menu_state(self) -> list[tuple[str, str, bool]]:
+            items: list[tuple[str, str, bool]] = []
+            for k, (w, lbl) in self._module_catalog_map.items():
+                if k in self._core_module_keys:
+                    continue
+                items.append((k, lbl, self.workspace_tabs.indexOf(w) >= 0))
+            return items
+
+        def _sync_knowledge_tabs(self, focus_key: str | None = None) -> None:
+            if not self._module_catalog_map:
+                return
+            allowed = set(self._core_module_keys)
+            if self._knowledge_mode_enabled:
+                allowed |= set(self._requested_knowledge_modules)
+            if self._mounted_all_tabs:
+                allowed = set(self._module_catalog_map.keys())
+
+            for k, (w, lbl) in self._module_catalog_map.items():
+                if w is None:
+                    continue
+                idx = self.workspace_tabs.indexOf(w)
+                if k in allowed:
+                    if idx < 0:
+                        self.workspace_tabs.addTab(w, lbl)
+                else:
+                    if idx >= 0:
+                        self.workspace_tabs.removeTab(idx)
+                    w.hide()
+                    if w.parentWidget() is not self._module_vault:
+                        w.setParent(self._module_vault)
+                    w.hide()
+
+            self._quarantine_orphan_modules()
+
+            if focus_key and focus_key in self._module_catalog_map:
+                tw = self._module_catalog_map[focus_key][0]
+                if tw is not None and self.workspace_tabs.indexOf(tw) >= 0:
+                    self.workspace_tabs.setCurrentWidget(tw)
+            elif self.workspace_tabs.count() > 0:
+                self.workspace_tabs.setCurrentIndex(0)
+
+            self._refresh_motor_home()
+
+        def _on_toggle_knowledge_switch(self, enabled: bool) -> None:
+            if enabled:
+                self._knowledge_mode_enabled = True
+                if not self._requested_knowledge_modules and hasattr(self, "_game_deck"):
+                    # Não despeja módulos aleatórios: deixa o usuário escolher qual área abrir em aba cheia
+                    self._game_deck.open_knowledge_menu()
+                    if not self._requested_knowledge_modules and not self._mounted_all_tabs:
+                        self._knowledge_mode_enabled = False
+                        self._game_deck.set_knowledge_switch_state(False, 0)
+                    return
+                self._sync_knowledge_tabs()
+            else:
+                self._knowledge_mode_enabled = False
+                self._requested_knowledge_modules.clear()
+                if self._mounted_all_tabs:
+                    self._mounted_all_tabs = False
+                    if hasattr(self, "btn_all_modules"):
+                        self.btn_all_modules.blockSignals(True)
+                        self.btn_all_modules.setChecked(False)
+                        self.btn_all_modules.blockSignals(False)
+                self._sync_knowledge_tabs(focus_key="motor_home")
+
+        def _open_module_fullscreen(self, key: str, enabled: bool = True) -> None:
+            if key not in self._module_catalog_map:
+                return
+            if enabled:
+                self._knowledge_mode_enabled = True
+                self._requested_knowledge_modules.add(key)
+                self._sync_knowledge_tabs(focus_key=key)
+            else:
+                self._requested_knowledge_modules.discard(key)
+                if not self._requested_knowledge_modules and not self._mounted_all_tabs:
+                    self._knowledge_mode_enabled = False
+                self._sync_knowledge_tabs(focus_key="motor_home")
+
+        def _close_current_knowledge_module(self) -> None:
+            cur_w = self.workspace_tabs.currentWidget()
+            for k, (w, _lbl) in self._module_catalog_map.items():
+                if w is cur_w and k not in self._core_module_keys:
+                    self._open_module_fullscreen(k, False)
+                    return
+
+        def _style_top_taxon_badge(self) -> None:
+            bg = self._skin_tokens.get("surface", "#0E254C")
+            fg = self._skin_tokens.get("text", "#FFFFFF")
+            self.top_taxon_lbl.setStyleSheet(
+                f"font-weight: 900; color: {fg}; background: {bg}; "
+                f"border: 1px solid {self._skin_tokens.get('border', '#38BDF8')}; "
+                f"border-left: 4px solid {self._active_taxon.accent_color}; "
+                f"border-radius: 6px; padding: 3px 10px;"
+            )
+
+        def _set_high_contrast(self, enabled: bool) -> None:
+            self._high_contrast = bool(enabled)
             self.apply_skin(self._selected_skin)
 
+        def _on_toggle_all_modules_from_switch(self, checked: bool) -> None:
+            self.btn_all_modules.blockSignals(True)
+            self.btn_all_modules.setChecked(bool(checked))
+            self.btn_all_modules.blockSignals(False)
+            self._on_toggle_all_modules(bool(checked))
+
+        def _on_motor_home_knob_changed(self, key: str, val: int) -> None:
+            if self._syncing_motor_home:
+                return
+            self._syncing_motor_home = True
+            try:
+                if hasattr(self, "_knobs_tab"):
+                    if key in getattr(self._knobs_tab, "knobs", {}):
+                        self._knobs_tab.knobs[key].setValue(int(val))
+                    elif hasattr(self._knobs_tab, "apply_knob_values"):
+                        self._knobs_tab.apply_knob_values({key: int(val)})
+                    if hasattr(self._knobs_tab, "synthesize_to_seed"):
+                        self._knobs_tab.synthesize_to_seed(auto_copy=False)
+            finally:
+                self._syncing_motor_home = False
+            self._mark_project_dirty()
+            self._refresh_motor_home()
+
+        def _on_motor_home_epistemic_changed(self, axis_id: str, enabled: bool, intensity: int) -> None:
+            if self._syncing_motor_home or not hasattr(self, "_epistemic_tab"):
+                return
+            self._syncing_motor_home = True
+            try:
+                state = self._epistemic_tab.export_state()
+                axes = dict(state.get("axes", {}))
+                cur = dict(axes.get(axis_id, {}))
+                cur["enabled"] = bool(enabled) and int(intensity) > 0
+                cur["intensity"] = max(0, min(100, int(intensity)))
+                if cur["enabled"] and not cur.get("concepts"):
+                    from synth_prompt.core.epistemic_engine import EPISTEMIC_BY_ID
+                    ax = EPISTEMIC_BY_ID.get(axis_id)
+                    if ax is not None:
+                        cur["concepts"] = list(ax.concepts[:2])
+                axes[axis_id] = cur
+                state["axes"] = axes
+                self._epistemic_tab.import_state(state)
+            finally:
+                self._syncing_motor_home = False
+            self._refresh_motor_home()
+
+        def _reset_knobs_to_taxon_baseline(self) -> None:
+            if hasattr(self, "_knobs_tab"):
+                self._knobs_tab.apply_knob_values(self._active_taxon.knobs)
+                if hasattr(self._knobs_tab, "synthesize_to_seed"):
+                    self._knobs_tab.synthesize_to_seed(auto_copy=False)
+            self._refresh_motor_home()
+
+        def _refresh_motor_home(self) -> None:
+            if self._syncing_motor_home or not hasattr(self, "_motor_home_tab"):
+                return
+            knobs = (
+                {k: w.value() for k, w in self._knobs_tab.knobs.items()}
+                if hasattr(self, "_knobs_tab") else dict(self._active_taxon.knobs)
+            )
+            ep_state = self._epistemic_tab.export_state() if hasattr(self, "_epistemic_tab") else {"axes": {}}
+            ep_axes = dict(ep_state.get("axes", {}))
+            ep_int = {aid: int(v.get("intensity", 0)) for aid, v in ep_axes.items() if isinstance(v, dict)}
+            ep_on = {aid: bool(v.get("enabled", False)) for aid, v in ep_axes.items() if isinstance(v, dict)}
+
+            libs_total = 0
+            libs_loaded = 0
+            for kdom in self.registry.kingdoms():
+                for _fid, _fname, loaded, _cnt, _src in self.registry.families_in_kingdom(kdom):
+                    libs_total += 1
+                    if loaded:
+                        libs_loaded += 1
+
+            raw_text = (
+                self.studio.output_edit.toPlainText()
+                if (self.studio is not None and hasattr(self.studio, "output_edit") and not self._prompt_cleared)
+                else ""
+            )
+            self._motor_home_tab.sync_system_controls(
+                ui_mode=self._ui_mode,
+                hud_size=self._hud_size,
+                high_contrast=self._high_contrast,
+                all_modules=self._mounted_all_tabs,
+            )
+            layout_state = self._motor_home_tab.update_state(
+                knobs=knobs,
+                baseline=self._active_taxon.knobs,
+                epistemic_intensities=ep_int,
+                epistemic_enabled=ep_on,
+                meta={
+                    "libs_loaded": libs_loaded,
+                    "libs_total": max(1, libs_total),
+                    "checkpoints": len(self._project_checkpoints),
+                    "prompt_words": len(raw_text.split()) if raw_text.strip() else 0,
+                    "has_image": bool(hasattr(self, "_image_tab") and self._image_tab.current_image() is not None),
+                    "has_stack": bool(self._active_stack_badge),
+                    "dirty": bool(getattr(self, "_project_dirty", False)),
+                },
+            )
+            if hasattr(self, "_game_deck"):
+                opt_labels = {
+                    lbl for k, (_w, lbl) in self._module_catalog_map.items()
+                    if k not in self._core_module_keys
+                }
+                opt_active = sum(
+                    1 for k, (w, _lbl) in self._module_catalog_map.items()
+                    if k not in self._core_module_keys and self.workspace_tabs.indexOf(w) >= 0
+                )
+                self._game_deck.sync_tabs(
+                    max_slots=int(layout_state.get("station_slots", 4)),
+                    knowledge_enabled=bool(self._knowledge_mode_enabled or opt_active > 0),
+                    optional_labels=opt_labels,
+                    active_optional_count=opt_active,
+                )
+                self._game_deck.update_state_badge(layout_state.get("state_badge"))
+
         def apply_skin(self, skin_id: str) -> None:
-            desc, base_qss = load_skin_qss(skin_id)
-            overlay = build_visibility_qss(
+            if skin_id not in self._skins and self._skins:
+                skin_id = next(iter(self._skins))
+            self._selected_skin = skin_id
+            tokens, full_qss = build_skin_bundle(
+                skin_id=skin_id,
                 scale_pct=self._font_scale_pct,
                 high_contrast=self._high_contrast,
+                opacity_pct=self._opacity_pct,
+                lua_bridge=self._lua_bridge,
+                load_skin_qss_fn=load_skin_qss,
+                skins_map=self._skins,
             )
-            full_qss = base_qss + "\n" + overlay
+            self._skin_tokens = tokens
+
+            app_inst = QApplication.instance()
+            if app_inst is not None:
+                app_inst.setStyleSheet(full_qss)
             self.setStyleSheet(full_qss)
             self.style().unpolish(self)
             self.style().polish(self)
             if self.studio is not None:
-                self.studio.setStyleSheet(full_qss)
+                self.studio.setStyleSheet("")
                 self.studio.style().unpolish(self.studio)
                 self.studio.style().polish(self.studio)
-                if desc is not None and hasattr(self.studio, "_bg_alpha"):
-                    perf = get_perf_profile(self._selected_perf)
-                    self.studio._bg_alpha = 255 if not perf["translucent_bg"] else desc.bg_alpha_default
-                    self.studio.update()
 
-        def _apply_perf_to_studio(self) -> None:
-            perf = get_perf_profile(self._selected_perf)
-            ms = int(perf["timer_ms"])
-            if hasattr(self, "_stage_tab"):
-                # 30 FPS fluido no Ultra Leve (pausa em aba oculta) e 60 FPS no Alta Perf
-                stage_ms = 16 if self._selected_perf == "alta_perf" else 33
-                self._stage_tab.sync_fps_preset(stage_ms)
-            if self.studio is None:
-                return
-            if hasattr(self.studio, "_timer"):
-                if ms <= 0:
-                    self.studio._timer.stop()
-                else:
-                    self.studio._timer.start(ms)
-            if hasattr(self.studio, "_bg_alpha"):
-                self.studio._bg_alpha = int(perf["bg_alpha"])
-            self.studio.setAttribute(
-                Qt.WidgetAttribute.WA_TranslucentBackground,
-                bool(perf["translucent_bg"]),
-            )
-            self.studio.update()
+            # Sincroniza todos os seletores de skin sem loops
+            for combo in (self.launcher_skin_combo, self.top_skin_combo):
+                idx = combo.findData(skin_id)
+                if idx >= 0:
+                    combo.blockSignals(True)
+                    combo.setCurrentIndex(idx)
+                    combo.blockSignals(False)
 
-        def _apply_mode_to_studio(self) -> None:
-            if self.studio is None:
-                return
-            spec = get_mode_spec(self._selected_mode)
-            is_lazy = spec.mode == "lazy_boy"
-            is_paranoid = spec.mode == "ultra_paranoid"
-
-            if is_paranoid:
-                self.top_mode_lbl.setText("🛡️ ULTRA_PARANOID · Auditoria FULL · Auto-Copy OFF")
-                self.top_mode_lbl.setStyleSheet(
-                    "font-weight: 900; color: #FECACA; background: #7F1D1D; "
-                    "border: 1px solid #EF4444; border-radius: 4px; padding: 3px 8px;"
-                )
-                self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // 🛡️ ULTRA_PARANOID")
-            else:
-                self.top_mode_lbl.setText("⚡ LAZY_BOY · Zero-Digitação · Auto-Copy ON")
-                self.top_mode_lbl.setStyleSheet(
-                    "font-weight: 900; color: #A7F3D0; background: #064E3B; "
-                    "border: 1px solid #10B981; border-radius: 4px; padding: 3px 8px;"
-                )
-                self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // ⚡ LAZY_BOY")
-
-            dyn_label = _detect_clipboard_label()
-            if hasattr(self.studio, "btn_copy"):
-                self.studio.btn_copy.setText(dyn_label)
-            if hasattr(self.studio, "auto_copy_chk"):
-                self.studio.auto_copy_chk.setChecked(spec.auto_copy_default)
-
-            if hasattr(self.studio, "center_tabs"):
-                tabs = self.studio.center_tabs
-                for idx in range(1, tabs.count()):
-                    tabs.setTabVisible(idx, not is_lazy)
-                tabs.setCurrentIndex(0)
-
-            if hasattr(self.studio, "_set_all_audit"):
-                self.studio._set_all_audit(is_paranoid)
-            elif hasattr(self.studio, "audit_master_chk"):
-                self.studio.audit_master_chk.setChecked(is_paranoid)
-
-            if hasattr(self.studio, "audit_depth_combo"):
-                combo = self.studio.audit_depth_combo
-                if is_paranoid and combo.count() > 0:
-                    combo.setCurrentIndex(combo.count() - 1)
-                else:
-                    idx_pad = combo.findData("padrao")
-                    if idx_pad >= 0:
-                        combo.setCurrentIndex(idx_pad)
-
-            self._prompt_cleared = False
-            if hasattr(self, "_knobs_tab"):
-                self._knobs_tab.apply_mode_patch(self._selected_mode)
-            if hasattr(self.studio, "recompile_prompt"):
-                self.studio.recompile_prompt(auto_copy=False)
-
-            self.workspace_tabs.setCurrentIndex(0)
-            self._sync_stage_from_studio()
-
-        def _setup_dual_clipboard(self) -> None:
-            armed = self.settings.experimental.is_armed()
-            for w in (self.clip_badge, self.btn_swap_v2, self.btn_paste_v2, self.btn_wipe):
-                w.setVisible(armed)
-            if not armed:
-                self._idle_wipe_timer.stop()
-                return
-            qt_cb = QApplication.clipboard()
-            if qt_cb is not None and not self._clip_connected:
-                qt_cb.dataChanged.connect(self._on_clipboard_changed)
-                self._clip_connected = True
-            sc = QShortcut(QKeySequence(self.settings.experimental.slot2_shortcut), self)
-            sc.activated.connect(self._paste_v2_now)
-            if self.settings.experimental.auto_wipe_idle_s > 0:
-                self._idle_wipe_timer.start(self.settings.experimental.auto_wipe_idle_s * 1000)
-            self._refresh_clip_badge()
-
-        def _on_clipboard_changed(self) -> None:
-            if not self.settings.experimental.is_armed() or check_x11_secret_hint():
-                return
-            qt_cb = QApplication.clipboard()
-            if qt_cb is not None and self.ring.ingest(qt_cb.text()) is not None:
-                self._refresh_clip_badge()
-
-        def _refresh_clip_badge(self) -> None:
-            v1, v2 = self.ring.snapshot()
-            s1 = f"{v1.size_bytes}B" if v1 else "—"
-            s2 = f"{v2.size_bytes}B" if v2 else "—"
-            self.clip_badge.setText(f"CopyCat v1:{s1} | v2:{s2}")
-
-        def _swap_slots(self) -> None:
-            self.ring.swap()
-            self._refresh_clip_badge()
-
-        def _paste_v2_now(self) -> None:
-            v2, v1 = self.ring.get(2), self.ring.get(1)
-            if v2:
-                try:
-                    paste_slot_x11(v2, v1, self.ring)
-                except Exception:
-                    pass
-
-        def _panic_wipe(self) -> None:
-            self.ring.clear()
-            self._refresh_clip_badge()
-
-        def _enter_studio(self) -> None:
-            self._persist_settings()
-            if self.studio is None:
-                self.studio = SynthPromptWindow()
-                self.studio.setWindowFlags(Qt.WindowType.Widget)
-                self._build_workspace_tabs()
-
-            idx_s = self.top_skin_combo.findData(self._selected_skin)
-            if idx_s >= 0:
-                self.top_skin_combo.blockSignals(True)
-                self.top_skin_combo.setCurrentIndex(idx_s)
-                self.top_skin_combo.blockSignals(False)
-            idx_p = self.top_perf_combo.findData(self._selected_perf)
-            if idx_p >= 0:
-                self.top_perf_combo.blockSignals(True)
-                self.top_perf_combo.setCurrentIndex(idx_p)
-                self.top_perf_combo.blockSignals(False)
-
-            self._apply_mode_to_studio()
-            self._apply_perf_to_studio()
-            self.apply_skin(self._selected_skin)
-            self._setup_dual_clipboard()
-            self.stack.setCurrentIndex(1)
+            if hasattr(self, "top_taxon_lbl"):
+                self._style_top_taxon_badge()
+            if hasattr(self, "_game_deck"):
+                self._game_deck.apply_skin_tokens(tokens)
+            if hasattr(self, "_motor_home_tab"):
+                self._motor_home_tab.apply_skin_tokens(tokens, skin_id)
+                self._refresh_motor_home()
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setDesktopFileName("synth-prompt")

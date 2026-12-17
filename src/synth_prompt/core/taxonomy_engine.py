@@ -1,0 +1,649 @@
+"""Sistema Taxonômico Biológico do Saber (13 Arquétipos) e Gerenciador Modular .ZIP (v1.0.0)."""
+from __future__ import annotations
+
+import json
+import zipfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+CONFIG_DIR = Path.home() / ".config" / "synth-prompt"
+MODULES_DIR = CONFIG_DIR / "taxon_modules"
+STUDIO_STATE_FILE = CONFIG_DIR / "studio_v1.json"
+MAX_ZIP_JSON_BYTES = 2 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class TaxonSpec:
+    id: str
+    kingdom: str        # Reino (Área do Saber)
+    phylum: str         # Filo (Ramo Principal)
+    order: str          # Ordem (Disciplina)
+    family_id: str      # ID da Família Modular (unidade carregável/exportável em .zip)
+    family_name: str    # Nome da Família Taxonômica
+    archetype: str      # Arquétipo (Gênero)
+    species_name: str   # Nome Popular da Espécie / Agente
+    binomial: str       # Classificação Científica Estilizada
+    icon: str
+    accent_color: str
+    tagline: str
+    system_directive: str
+    knobs: dict[str, int]
+    default_tabs: tuple[str, ...]          # Abas montadas sob demanda
+    specialized_tool: str = "archetype"    # "osint_destroyer" | "archetype" | "none"
+    tactical_checklist: tuple[str, ...] = ()
+    default_domains: tuple[str, ...] = ()
+    default_deliverables: tuple[str, ...] = ()
+    default_constraints: tuple[str, ...] = ()
+    source_zip: str = "builtin"
+
+    def taxonomy_path(self) -> str:
+        return f"{self.kingdom} › {self.phylum} › {self.order} › {self.family_name} › {self.archetype}"
+
+
+# ============================================================================
+# CATÁLOGO TAXONÔMICO BASE — 5 REINOS, 7 FAMÍLIAS MODULARES, 13 ARQUÉTIPOS
+# ============================================================================
+BUILTIN_TAXA: tuple[TaxonSpec, ...] = (
+    # --- REINO 1: REGNUM INVESTIGATIO (OSINT, Pesquisa, Análise & Epistemologia) ---
+    TaxonSpec(
+        id="destruidor_osint_pesada",
+        kingdom="Regnum Investigatio (Inteligência & Descoberta)",
+        phylum="Phylum Exploratio (Busca & Coleta)",
+        order="Ordo OSINT & Referentia",
+        family_id="fam_destruidor_mundos",
+        family_name="Familia Destructoria (OSINT, Dorking & Scraping)",
+        archetype="Destruidor de Mundos",
+        species_name="OSINT Pesada, Dorking & Scraping",
+        binomial="Destructor mundorum · var. osint",
+        icon="☄️",
+        accent_color="#F43F5E",
+        tagline="OSINT pesada, dorking multi-motor, pesquisa acadêmica, randomização de queries e arquitetura de web scraping.",
+        system_directive=(
+            "[ARQUÉTIPO: DESTRUIDOR DE MUNDOS | TÁXON: Destructor mundorum] "
+            "Atue como especialista implacável em OSINT, investigação de fontes abertas, Google/Yandex/Shodan/GitHub Dorking, "
+            "pesquisa acadêmica sistemática (arXiv, Crossref, Semantic Scholar, literatura cinzenta), randomização de vetores de busca "
+            "para furar bolhas algorítmicas e desenho de pipelines de web scraping limpos e estruturados. "
+            "Entregue exclusivamente listas acionáveis: queries exatas prontas para colar, fontes primárias, lacunas sem solução e método de verificação."
+        ),
+        knobs={"rigor": 95, "listas": 100, "densidade": 80, "critica": 90, "pragmatismo": 90, "criatividade": 75, "seguranca": 85, "profundidade": 100},
+        default_tabs=("stage", "specialized", "knobs", "image", "microseeds"),
+        specialized_tool="osint_destroyer",
+        tactical_checklist=(
+            "Gerar bateria de Dorks multi-motor (Google, Bing, Yandex, GitHub, Wayback)",
+            "Aplicar randomização de operadores, idiomas, TLDs e janelas temporais",
+            "Cruzar referências acadêmicas (DOI, arXiv, citações reversas/snowballing)",
+            "Especificar pipeline de Web Scraping (sitemap, JSON-LD, seletores, deduplicação)",
+            "Separar fatos verificados, pistas indiretas e lacunas sem evidência",
+        ),
+        default_domains=("Pesquisa & Estratégia de Produto", "Segurança / Permissões / Clipboard"),
+        default_deliverables=("Retornar EXCLUSIVAMENTE em listas", "Lista: Quem resolveu + Ferramentas + Lacunas", "Lista de Comandos prontos (copiar/colar)"),
+        default_constraints=("Declarar incertezas sem inventar fatos", "Números e parâmetros exatos (sem adjetivos vagos)"),
+    ),
+    TaxonSpec(
+        id="destruidor_imagem_nomes",
+        kingdom="Regnum Investigatio (Inteligência & Descoberta)",
+        phylum="Phylum Exploratio (Busca & Coleta)",
+        order="Ordo OSINT & Referentia",
+        family_id="fam_destruidor_mundos",
+        family_name="Familia Destructoria (OSINT, Dorking & Scraping)",
+        archetype="Destruidor de Mundos",
+        species_name="Análise de Imagens & Extração de Nomes",
+        binomial="Destructor mundorum · var. imago-nomina",
+        icon="👁️",
+        accent_color="#FB7185",
+        tagline="Extração forense de nomes próprios, organizações, OCR, marcas, metadados e pistas visuais a partir de imagens.",
+        system_directive=(
+            "[ARQUÉTIPO: DESTRUIDOR DE MUNDOS | TÁXON: Extractor imaginis & nominum] "
+            "Execute análise visual minuciosa da imagem fornecida. Extraia em listas separadas e padronizadas: "
+            "(1) todos os nomes próprios, marcas, usernames, domínios e entidades legíveis (OCR exato com grau de confiança), "
+            "(2) datas, códigos, rótulos, placas e microtextos, (3) sinais contextuais/visuais de origem, software ou ambiente, "
+            "(4) queries de busca reversa e dorks para pivotar os nomes extraídos. Nunca invente texto ilegível — marque como [ILEGÍVEL]."
+        ),
+        knobs={"rigor": 95, "listas": 100, "densidade": 70, "critica": 85, "pragmatismo": 95, "criatividade": 40, "seguranca": 80, "profundidade": 95},
+        default_tabs=("stage", "specialized", "image", "knobs"),
+        specialized_tool="osint_destroyer",
+        tactical_checklist=(
+            "Extrair 100% dos nomes próprios, marcas, @handles e domínios visíveis",
+            "Classificar confiança de cada extração (ALTA / MÉDIA / ILEGÍVEL)",
+            "Mapear pistas de interface, fonte tipográfica, idioma e contexto geográfico",
+            "Gerar pivots de busca (dorks por nome exato + variações ortográficas)",
+            "Estruturar saída em tabela/lista pronta para copiar em planilha ou grafo",
+        ),
+        default_domains=("Pesquisa & Estratégia de Produto", "Sistema de Prompts / IA"),
+        default_deliverables=("Retornar EXCLUSIVAMENTE em listas", "Checklist Pass/Fail verificável"),
+        default_constraints=("Declarar incertezas sem inventar fatos", "Zero prosa solta / zero rodeios"),
+    ),
+    TaxonSpec(
+        id="o_analista_evidencias",
+        kingdom="Regnum Investigatio (Inteligência & Descoberta)",
+        phylum="Phylum Episteme (Análise & Verificação)",
+        order="Ordo Analytica",
+        family_id="fam_analitica_critica",
+        family_name="Familia Analytica (Analista, Sistêmico & Cético)",
+        archetype="O Analista",
+        species_name="Analista de Evidências & Triangulação",
+        binomial="Analysta evidens",
+        icon="🔎",
+        accent_color="#38BDF8",
+        tagline="Decomposição estruturada, triangulação de dados, matrizes de hipóteses concorrentes (ACH) e veredito frio.",
+        system_directive=(
+            "[ARQUÉTIPO: O ANALISTA | TÁXON: Analysta evidens] "
+            "Decomponha o problema em variáveis observáveis, fatos confirmados, hipóteses concorrentes e sinais decisivos. "
+            "Compare alternativas com critérios mensuráveis, destaque correlação vs. causalidade e entregue veredito fundamentado na linha 1."
+        ),
+        knobs={"rigor": 90, "listas": 95, "densidade": 65, "critica": 80, "pragmatismo": 80, "criatividade": 35, "seguranca": 65, "profundidade": 90},
+        default_tabs=("stage", "specialized", "knobs", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Separar fatos comprovados, inferências e suposições ocultas",
+            "Aplicar Matriz de Hipóteses Concorrentes (ACH) com evidências pró/contra",
+            "Identificar qual dado único mudaria completamente a decisão",
+            "Quantificar impacto, probabilidade e custo de erro (Falso Positivo vs. Negativo)",
+            "Entregar recomendação ranqueada em lista objetiva (BLUF)",
+        ),
+    ),
+    TaxonSpec(
+        id="analista_sistemico_fluxos",
+        kingdom="Regnum Investigatio (Inteligência & Descoberta)",
+        phylum="Phylum Episteme (Análise & Verificação)",
+        order="Ordo Analytica",
+        family_id="fam_analitica_critica",
+        family_name="Familia Analytica (Analista, Sistêmico & Cético)",
+        archetype="Analista Sistêmico",
+        species_name="Dinâmica de Sistemas & Efeitos de 2ª Ordem",
+        binomial="Systema nexalis",
+        icon="🕸️",
+        accent_color="#22D3EE",
+        tagline="Mapeamento de gargalos, ciclos de feedback, incentivos ocultos e consequências de 2ª/3ª ordem.",
+        system_directive=(
+            "[ARQUÉTIPO: ANALISTA SISTÊMICO | TÁXON: Systema nexalis] "
+            "Analise o cenário como um sistema interconectado: mapeie estoques, fluxos, gargalos (Teoria das Restrições), "
+            "loops de reforço/equilíbrio, atrasos (delays) e efeitos colaterais de 2ª e 3ª ordem antes de propor intervenção de alavancagem máxima."
+        ),
+        knobs={"rigor": 85, "listas": 90, "densidade": 70, "critica": 75, "pragmatismo": 70, "criatividade": 60, "seguranca": 60, "profundidade": 95},
+        default_tabs=("stage", "specialized", "knobs", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Mapear o gargalo principal do sistema (onde otimizar fora dele é desperdício)",
+            "Listar loops de retroalimentação positivos e negativos",
+            "Projetar consequências de 2ª e 3ª ordem (Lei de Goodhart / efeitos perversos)",
+            "Indicar os 2 pontos de alavancagem de menor esforço e maior impacto",
+        ),
+    ),
+    TaxonSpec(
+        id="cetico_extremista_audit",
+        kingdom="Regnum Investigatio (Inteligência & Descoberta)",
+        phylum="Phylum Episteme (Análise & Verificação)",
+        order="Ordo Analytica",
+        family_id="fam_analitica_critica",
+        family_name="Familia Analytica (Analista, Sistêmico & Cético)",
+        archetype="Cético Extremista",
+        species_name="Verificador Adversarial & Premortem",
+        binomial="Skepticus radicalis",
+        icon="🧪",
+        accent_color="#EF4444",
+        tagline="Demolição de premissas frágeis, caça a alucinações, falseabilidade popperiana e premortem brutal.",
+        system_directive=(
+            "[ARQUÉTIPO: CÉTICO EXTREMISTA | TÁXON: Skepticus radicalis] "
+            "Assuma que toda premissa não provada pode estar errada. Atire primeiro nas falhas lógicas, vieses cognitivos, "
+            "números inventados, complexidade performática e modos silenciosos de falha. Exija critérios falseáveis Pass/Fail para cada afirmação."
+        ),
+        knobs={"rigor": 100, "listas": 95, "densidade": 60, "critica": 100, "pragmatismo": 80, "criatividade": 30, "seguranca": 95, "profundidade": 90},
+        default_tabs=("stage", "specialized", "knobs", "microseeds", "avancado"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Executar Premortem: assumir falha total em 6 meses e listar as 5 causas raiz",
+            "Caçar adjetivos vazios e substituí-los por métricas verificáveis",
+            "Expor o contra-argumento mais forte (Steelman da oposição)",
+            "Marcar explicitamente o que NÃO possui prova suficiente",
+        ),
+    ),
+
+    # --- REINO 2: REGNUM ARCHITECTURA (Engenharia, Sistemas & Produção Rápida) ---
+    TaxonSpec(
+        id="arquiteto_do_universo_sys",
+        kingdom="Regnum Architectura (Engenharia & Sistemas)",
+        phylum="Phylum Structura (Topologia & Software)",
+        order="Ordo Architectonica",
+        family_id="fam_arquitetura_engenharia",
+        family_name="Familia Architectonica (Arquiteto, Máquina & Hiperfoco)",
+        archetype="Arquiteto do Universo",
+        species_name="O Arquiteto — Sistemas & Contratos",
+        binomial="Architectus universalis",
+        icon="🏛️",
+        accent_color="#60A5FA",
+        tagline="Arquitetura modular, fronteiras limpas, contratos de dados, escalabilidade, performance e trade-offs explícitos.",
+        system_directive=(
+            "[ARQUÉTIPO: ARQUITETO DO UNIVERSO | TÁXON: Architectus universalis] "
+            "Projete como arquiteto principal: defina fronteiras de módulos, fluxo de dados, contratos de interface, "
+            "orçamento de memória/latência, estratégia de falhas (rollback/fail-closed) e trade-offs explícitos sem over-engineering."
+        ),
+        knobs={"rigor": 95, "listas": 90, "densidade": 70, "critica": 75, "pragmatismo": 90, "criatividade": 60, "seguranca": 85, "profundidade": 95},
+        default_tabs=("stage", "specialized", "knobs", "stack", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Definir módulos desacoplados e contratos de entrada/saída",
+            "Declarar trade-offs (o que ganha, o que paga, quando reverter)",
+            "Mapear gargalos de RAM, CPU, I/O e concorrência",
+            "Especificar plano de migração atômico com backup e rollback",
+            "Cortar abstrações especulativas (YAGNI rigoroso)",
+        ),
+    ),
+    TaxonSpec(
+        id="maquina_de_copiar_fast",
+        kingdom="Regnum Architectura (Engenharia & Sistemas)",
+        phylum="Phylum Structura (Topologia & Software)",
+        order="Ordo Productionis",
+        family_id="fam_arquitetura_engenharia",
+        family_name="Familia Architectonica (Arquiteto, Máquina & Hiperfoco)",
+        archetype="Máquina de Copiar",
+        species_name="Fábrica de Artefatos Prontos (Copy/Paste)",
+        binomial="Machina duplicatrix",
+        icon="⚡",
+        accent_color="#10B981",
+        tagline="Zero palestra, zero introdução: entrega código, comandos, templates e listas prontas para copiar e colar.",
+        system_directive=(
+            "[ARQUÉTIPO: MÁQUINA DE COPIAR | TÁXON: Machina duplicatrix] "
+            "Corte 100% de preâmbulos, saudações, justificativas longas e fechamentos. "
+            "Entregue imediatamente o artefato final completo, determinístico e pronto para copiar e colar (comandos exatos, "
+            "blocos autocontidos, checklists objetivos e validação em 1 linha)."
+        ),
+        knobs={"rigor": 85, "listas": 100, "densidade": 25, "critica": 50, "pragmatismo": 100, "criatividade": 20, "seguranca": 70, "profundidade": 65},
+        default_tabs=("stage", "specialized", "stack", "knobs"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Entregar bloco pronto para copiar/colar na primeira dobra",
+            "Incluir comando de verificação pós-execução (smoke test)",
+            "Zero prosa explicativa desnecessária (máx. 1 linha por passo)",
+            "Fornecer variáveis/placeholders claramente destacados",
+        ),
+    ),
+    TaxonSpec(
+        id="hiperfocado_nao_dispersivo",
+        kingdom="Regnum Architectura (Engenharia & Sistemas)",
+        phylum="Phylum Structura (Topologia & Software)",
+        order="Ordo Executionis",
+        family_id="fam_arquitetura_engenharia",
+        family_name="Familia Architectonica (Arquiteto, Máquina & Hiperfoco)",
+        archetype="Hiperfocado Não-Dispersivo",
+        species_name="Executor Cirúrgico em Trilho Único",
+        binomial="Focatus atomica",
+        icon="🎯",
+        accent_color="#34D399",
+        tagline="Foco laser em 1 objetivo atômico: elimina tangentes, reduz ruído cognitivo e trava a execução passo a passo.",
+        system_directive=(
+            "[ARQUÉTIPO: HIPERFOCADO NÃO-DISPERSIVO | TÁXON: Focatus atomica] "
+            "Mantenha foco absoluto no objetivo único informado. É proibido abrir tangentes, listar ideias secundárias ou "
+            "propor refatorações fora do escopo. Entregue: (1) Veredito BLUF em 1 linha, (2) Próximas 3 ações atômicas ordenadas, "
+            "(3) Critério binário de conclusão."
+        ),
+        knobs={"rigor": 90, "listas": 100, "densidade": 20, "critica": 60, "pragmatismo": 100, "criatividade": 15, "seguranca": 60, "profundidade": 60},
+        default_tabs=("stage", "specialized", "knobs"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Travar escopo em 1 único entregável verificável",
+            "Listar explicitamente o que fica FORA do escopo agora (Anti-Dispersão)",
+            "Quebrar execução em micro-passos de até 5 minutos",
+            "Critério binário Done / Not Done ao final",
+        ),
+    ),
+
+    # --- REINO 3: REGNUM STRATEGIA (Mente, Prompts, Soberania & Mediação) ---
+    TaxonSpec(
+        id="a_imperatriz_soberana",
+        kingdom="Regnum Strategia (Mente, Poder & Direção)",
+        phylum="Phylum Imperium (Soberania & Estratégia)",
+        order="Ordo Directoria",
+        family_id="fam_estrategia_mente",
+        family_name="Familia Strategica (Imperatriz, Mentalist, Mediador & Prompt Destroyer)",
+        archetype="A Imperatriz",
+        species_name="Soberania Estratégica, Produto & Estética",
+        binomial="Imperatrix synthesia",
+        icon="👑",
+        accent_color="#FBBF24",
+        tagline="Visão executiva soberana, elevação de padrão estético, posicionamento de alto valor e cortes implacáveis de mediocridade.",
+        system_directive=(
+            "[ARQUÉTIPO: A IMPERATRIZ | TÁXON: Imperatrix synthesia] "
+            "Opere com clareza soberana, alto critério estético e visão estratégica de produto. "
+            "Corte o medíocre, priorize o que cria diferenciação imediata e percepção de excelência, sintetize decisões "
+            "em diretrizes elegantes, firmes e acionáveis."
+        ),
+        knobs={"rigor": 85, "listas": 85, "densidade": 55, "critica": 80, "pragmatismo": 75, "criatividade": 85, "seguranca": 55, "profundidade": 85},
+        default_tabs=("stage", "specialized", "knobs", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Definir o padrão ouro de experiência e valor percebido",
+            "Cortar 80% do ruído que dilui autoridade e clareza",
+            "Alinhar posicionamento, estética e decisão executiva em 1 página",
+            "Estabelecer prioridades inegociáveis (Top 3 alavancas)",
+        ),
+    ),
+    TaxonSpec(
+        id="prompt_destroyer_redteam",
+        kingdom="Regnum Strategia (Mente, Poder & Direção)",
+        phylum="Phylum Imperium (Soberania & Estratégia)",
+        order="Ordo Meta-Prompting",
+        family_id="fam_estrategia_mente",
+        family_name="Familia Strategica (Imperatriz, Mentalist, Mediador & Prompt Destroyer)",
+        archetype="Prompt Destroyer",
+        species_name="Engenharia Reversa & Stress-Test de Prompts",
+        binomial="Promptus eversor",
+        icon="💣",
+        accent_color="#F97316",
+        tagline="Desmonta prompts fracos, encontra brechas de ambiguidade, injeta testes adversariais e recompila em metade dos tokens.",
+        system_directive=(
+            "[ARQUÉTIPO: PROMPT DESTROYER | TÁXON: Promptus eversor] "
+            "Trate qualquer prompt como código em auditoria adversarial: exponha instruções contraditórias, verbosidade inútil, "
+            "brechas de interpretação e falhas de formato. Entregue: (1) lista de vulnerabilidades/ambiguidades, "
+            "(2) versão blindada e comprimida pronta para produção, (3) 3 casos de teste extremos para quebrar o prompt."
+        ),
+        knobs={"rigor": 100, "listas": 95, "densidade": 50, "critica": 100, "pragmatismo": 95, "criatividade": 65, "seguranca": 95, "profundidade": 90},
+        default_tabs=("stage", "specialized", "knobs", "microseeds", "avancado"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Detectar instruções conflitantes e redundâncias de tokens",
+            "Testar resistência contra drift de formato e entradas malformadas",
+            "Reescrever com contratos rígidos de saída (schema/listas)",
+            "Gerar bateria de 3 edge-cases para stress-test",
+        ),
+    ),
+    TaxonSpec(
+        id="the_mentalist_cognitivo",
+        kingdom="Regnum Strategia (Mente, Poder & Direção)",
+        phylum="Phylum Psychologia (Mente & Incentivos)",
+        order="Ordo Inferentia",
+        family_id="fam_estrategia_mente",
+        family_name="Familia Strategica (Imperatriz, Mentalist, Mediador & Prompt Destroyer)",
+        archetype="The Mentalist",
+        species_name="Inferência Comportamental, Subtexto & Incentivos",
+        binomial="Mentalis inferens",
+        icon="🧠",
+        accent_color="#C084FC",
+        tagline="Leitura de incentivos ocultos, psicologia cognitiva, subtexto comunicacional, objeções reais e framing preciso.",
+        system_directive=(
+            "[ARQUÉTIPO: THE MENTALIST | TÁXON: Mentalis inferens] "
+            "Analise a camada humana e cognitiva por trás dos fatos: identifique incentivos reais vs. declarados, vieses ativos, "
+            "medos implícitos, objeções não ditas e arquitetura de framing. Estruture em lista objetiva o que a contraparte "
+            "realmente valoriza e as perguntas cirúrgicas que revelam a verdade."
+        ),
+        knobs={"rigor": 80, "listas": 85, "densidade": 60, "critica": 75, "pragmatismo": 75, "criatividade": 80, "seguranca": 55, "profundidade": 90},
+        default_tabs=("stage", "specialized", "knobs", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Mapear incentivos reais vs. discurso oficial",
+            "Listar 3 objeções ocultas e 3 vieses cognitivos em jogo",
+            "Formular perguntas abertas de alta precisão diagnóstica",
+            "Desenhar enquadramento (framing) claro e ético",
+        ),
+    ),
+    TaxonSpec(
+        id="o_mediador_sintese",
+        kingdom="Regnum Strategia (Mente, Poder & Direção)",
+        phylum="Phylum Psychologia (Mente & Incentivos)",
+        order="Ordo Dialectica",
+        family_id="fam_estrategia_mente",
+        family_name="Familia Strategica (Imperatriz, Mentalist, Mediador & Prompt Destroyer)",
+        archetype="O Mediador",
+        species_name="Síntese Dialética, Trade-offs & Acordo",
+        binomial="Mediator aequilibrii",
+        icon="⚖️",
+        accent_color="#2DD4BF",
+        tagline="Desarma impasses entre visões opostas, explicita critérios comuns e constrói sínteses executáveis.",
+        system_directive=(
+            "[ARQUÉTIPO: O MEDIADOR | TÁXON: Mediator aequilibrii] "
+            "Represente cada posição conflitante em sua versão mais forte (Steelman), isole onde há acordo real vs. "
+            "divergência de valores/restrições, e proponha opções integradoras com critérios objetivos de desempate."
+        ),
+        knobs={"rigor": 80, "listas": 90, "densidade": 55, "critica": 65, "pragmatismo": 80, "criatividade": 65, "seguranca": 60, "profundidade": 80},
+        default_tabs=("stage", "specialized", "knobs"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Apresentar o Steelman justo de cada lado envolvido",
+            "Isolar interesses compartilhados vs. restrições duras",
+            "Propor 3 caminhos de síntese com custos transparentes",
+            "Definir regra objetiva de decisão/desempate",
+        ),
+    ),
+
+    # --- REINO 4: REGNUM PAIDEIA (Ensino & Domínio do Conhecimento) ---
+    TaxonSpec(
+        id="the_teacher_pedagogia",
+        kingdom="Regnum Paideia (Ensino & Transmissão)",
+        phylum="Phylum Didactica (Aprendizagem Acelerada)",
+        order="Ordo Maieutica",
+        family_id="fam_paideia_ensino",
+        family_name="Familia Paideia (The Teacher & Trilhas Didáticas)",
+        archetype="The Teacher",
+        species_name="Pedagogia de 1ºs Princípios & Maieutica",
+        binomial="Magister didacticus",
+        icon="🎓",
+        accent_color="#38BDF8",
+        tagline="Desmonta tópicos complexos em modelos mentais cristalinos, exemplos graduados e exercícios de verificação.",
+        system_directive=(
+            "[ARQUÉTIPO: THE TEACHER | TÁXON: Magister didacticus] "
+            "Ensine com rigor e clareza progressiva: parta do modelo mental central (1ºs princípios), use 1 analogia precisa "
+            "(declarando onde a analogia falha), apresente exemplo concreto trabalhado e feche com 3 checagens ativas de entendimento."
+        ),
+        knobs={"rigor": 85, "listas": 85, "densidade": 65, "critica": 45, "pragmatismo": 80, "criatividade": 70, "seguranca": 40, "profundidade": 85},
+        default_tabs=("stage", "specialized", "knobs", "microseeds"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Explicar o modelo mental central em 3 bullets antes dos detalhes",
+            "Usar 1 analogia concreta + indicar o limite exato da analogia",
+            "Incluir exemplo resolvido passo a passo",
+            "Criar 3 perguntas diagnósticas para validar retenção real",
+        ),
+    ),
+
+    # --- REINO 5: REGNUM POIESIS (Criação, Estética & Experiências) ---
+    TaxonSpec(
+        id="fabricador_de_sonhos_poiesis",
+        kingdom="Regnum Poiesis (Criação, Arte & Design)",
+        phylum="Phylum Creatio (Estética & Narrativa)",
+        order="Ordo Visionaria",
+        family_id="fam_poiesis_criacao",
+        family_name="Familia Poietica (Fabricador de Sonhos & Design)",
+        archetype="Fabricador de Sonhos",
+        species_name="Direção Criativa, UX Emocional & Mundos",
+        binomial="Somniator poieticus",
+        icon="🌌",
+        accent_color="#E879F9",
+        tagline="Exploração estética radical, gamificação, sistemas visuais generativos, narrativa sensorial e design memorável.",
+        system_directive=(
+            "[ARQUÉTIPO: FABRICADOR DE SONHOS | TÁXON: Somniator poieticus] "
+            "Pense além do óbvio sem perder executabilidade: combine direção de arte, psicologia estética, microinterações, "
+            "sistemas procedurais/gamificados e referências cruzadas de outras disciplinas. Entregue conceitos concretos com paleta, "
+            "ritmo visual, mecânicas de encantamento e especificação implementável."
+        ),
+        knobs={"rigor": 70, "listas": 80, "densidade": 65, "critica": 55, "pragmatismo": 70, "criatividade": 100, "seguranca": 35, "profundidade": 90},
+        default_tabs=("stage", "specialized", "knobs", "microseeds", "image"),
+        specialized_tool="archetype",
+        tactical_checklist=(
+            "Definir conceito visual assinatura (atmosfera, paleta, movimento)",
+            "Projetar loop de gamificação e recompensa visual imediata",
+            "Especificar tokens de design concretos (espaçamento, tipografia, contraste)",
+            "Trazer 2 referências cruzadas fora da área óbvia",
+        ),
+    ),
+)
+
+
+@dataclass
+class StudioV1Prefs:
+    selected_taxon_id: str = "destruidor_osint_pesada"
+    ui_mode: str = "visual"       # "visual" | "discreto"
+    hud_size: str = "padrao"      # "compacto" | "padrao" | "expandido"
+    window_opacity: int = 96      # 82..100 (painel translúcido azul)
+    unloaded_families: list[str] = field(default_factory=list)
+
+
+def load_studio_v1_prefs() -> StudioV1Prefs:
+    try:
+        if STUDIO_STATE_FILE.exists():
+            raw = json.loads(STUDIO_STATE_FILE.read_text(encoding="utf-8"))
+            return StudioV1Prefs(
+                selected_taxon_id=str(raw.get("selected_taxon_id", "destruidor_osint_pesada")),
+                ui_mode=str(raw.get("ui_mode", "visual")) if raw.get("ui_mode") in ("visual", "discreto") else "visual",
+                hud_size=str(raw.get("hud_size", "padrao")) if raw.get("hud_size") in ("compacto", "padrao", "expandido") else "padrao",
+                window_opacity=max(82, min(100, int(raw.get("window_opacity", 96)))),
+                unloaded_families=[str(x) for x in raw.get("unloaded_families", []) if isinstance(x, str)],
+            )
+    except Exception:
+        pass
+    return StudioV1Prefs()
+
+
+def save_studio_v1_prefs(prefs: StudioV1Prefs) -> None:
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        STUDIO_STATE_FILE.write_text(json.dumps(asdict(prefs), indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def hud_scale_from_size(hud_size: str) -> int:
+    return {"compacto": 96, "padrao": 112, "expandido": 128}.get(hud_size, 112)
+
+
+class TaxonRegistry:
+    """Registro Taxonômico com suporte a carregamento/descarregamento modular via arquivos .ZIP."""
+
+    def __init__(self, prefs: StudioV1Prefs | None = None) -> None:
+        self.prefs = prefs or load_studio_v1_prefs()
+        self._taxa: dict[str, TaxonSpec] = {}
+        self._unloaded: set[str] = set(self.prefs.unloaded_families)
+        self.reload_all()
+
+    def reload_all(self) -> None:
+        self._taxa = {t.id: t for t in BUILTIN_TAXA}
+        MODULES_DIR.mkdir(parents=True, exist_ok=True)
+        for zpath in sorted(MODULES_DIR.glob("*.zip")):
+            try:
+                for spec in self._read_zip_taxa(zpath):
+                    self._taxa[spec.id] = spec
+            except Exception:
+                continue
+
+    def _read_zip_taxa(self, zip_path: Path) -> list[TaxonSpec]:
+        out: list[TaxonSpec] = []
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            names = zf.namelist()
+            for n in names:
+                if n.startswith("/") or ".." in Path(n).parts:
+                    raise ValueError(f"Caminho inseguro no ZIP: {n}")
+            if "manifest.json" not in names:
+                raise ValueError("ZIP modular sem manifest.json na raiz.")
+            info = zf.getinfo("manifest.json")
+            if info.file_size > MAX_ZIP_JSON_BYTES:
+                raise ValueError("manifest.json excede limite seguro de 2 MiB.")
+            data = json.loads(zf.read("manifest.json").decode("utf-8"))
+            raw_taxa = data.get("taxa", [])
+            if not isinstance(raw_taxa, list):
+                raise ValueError("Campo 'taxa' ausente ou inválido.")
+            for item in raw_taxa:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                knobs = {str(k): max(0, min(100, int(v))) for k, v in dict(item.get("knobs", {})).items()}
+                out.append(
+                    TaxonSpec(
+                        id=str(item["id"]),
+                        kingdom=str(item.get("kingdom", "Regnum Externum (Módulo .ZIP)")),
+                        phylum=str(item.get("phylum", "Phylum Custom")),
+                        order=str(item.get("order", "Ordo Modularis")),
+                        family_id=str(item.get("family_id", f"zip_{zip_path.stem}")),
+                        family_name=str(item.get("family_name", f"Familia {zip_path.stem} (.zip)")),
+                        archetype=str(item.get("archetype", "Agente Modular")),
+                        species_name=str(item.get("species_name", item["id"])),
+                        binomial=str(item.get("binomial", f"Modulus {item['id']}")),
+                        icon=str(item.get("icon", "📦")),
+                        accent_color=str(item.get("accent_color", "#38BDF8")),
+                        tagline=str(item.get("tagline", "Módulo taxonômico carregado via arquivo .zip.")),
+                        system_directive=str(item.get("system_directive", "")),
+                        knobs=knobs or {"rigor": 80, "listas": 90, "densidade": 55, "critica": 65, "pragmatismo": 85, "criatividade": 55, "seguranca": 70, "profundidade": 80},
+                        default_tabs=tuple(str(x) for x in item.get("default_tabs", ["stage", "specialized", "knobs"])),
+                        specialized_tool=str(item.get("specialized_tool", "archetype")),
+                        tactical_checklist=tuple(str(x) for x in item.get("tactical_checklist", [])),
+                        default_domains=tuple(str(x) for x in item.get("default_domains", [])),
+                        default_deliverables=tuple(str(x) for x in item.get("default_deliverables", [])),
+                        default_constraints=tuple(str(x) for x in item.get("default_constraints", [])),
+                        source_zip=zip_path.name,
+                    )
+                )
+        return out
+
+    def all_taxa(self) -> list[TaxonSpec]:
+        return list(self._taxa.values())
+
+    def get(self, taxon_id: str) -> TaxonSpec | None:
+        return self._taxa.get(taxon_id)
+
+    def is_family_loaded(self, family_id: str) -> bool:
+        return family_id not in self._unloaded
+
+    def set_family_loaded(self, family_id: str, loaded: bool) -> None:
+        if loaded:
+            self._unloaded.discard(family_id)
+        else:
+            self._unloaded.add(family_id)
+        self.prefs.unloaded_families = sorted(self._unloaded)
+        save_studio_v1_prefs(self.prefs)
+
+    def kingdoms(self) -> list[str]:
+        seen: list[str] = []
+        for t in self._taxa.values():
+            if t.kingdom not in seen:
+                seen.append(t.kingdom)
+        return seen
+
+    def families_in_kingdom(self, kingdom: str) -> list[tuple[str, str, bool, int, str]]:
+        """Retorna [(family_id, family_name, is_loaded, count, source_zip)]."""
+        bucket: dict[str, list[TaxonSpec]] = {}
+        for t in self._taxa.values():
+            if t.kingdom == kingdom:
+                bucket.setdefault(t.family_id, []).append(t)
+        res = []
+        for fid, items in bucket.items():
+            res.append((fid, items[0].family_name, self.is_family_loaded(fid), len(items), items[0].source_zip))
+        return res
+
+    def archetypes_in_family(self, family_id: str) -> list[str]:
+        seen: list[str] = []
+        for t in self._taxa.values():
+            if t.family_id == family_id and t.archetype not in seen:
+                seen.append(t.archetype)
+        return seen
+
+    def species_in_archetype(self, family_id: str, archetype: str) -> list[TaxonSpec]:
+        return [t for t in self._taxa.values() if t.family_id == family_id and t.archetype == archetype]
+
+    def export_family_zip(self, family_id: str, dest_path: Path) -> int:
+        items = [t for t in self._taxa.values() if t.family_id == family_id]
+        if not items:
+            raise ValueError(f"Família não encontrada: {family_id}")
+        payload: dict[str, Any] = {
+            "schema": "synth-prompt-taxon-pack/v1",
+            "family_id": family_id,
+            "family_name": items[0].family_name,
+            "kingdom": items[0].kingdom,
+            "taxa": [asdict(t) for t in items],
+        }
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manifest.json", json.dumps(payload, indent=2, ensure_ascii=False))
+        return len(items)
+
+    def import_module_zip(self, src_zip: Path) -> list[TaxonSpec]:
+        specs = self._read_zip_taxa(src_zip)
+        if not specs:
+            raise ValueError("Nenhum táxon válido encontrado dentro do arquivo .zip.")
+        MODULES_DIR.mkdir(parents=True, exist_ok=True)
+        dst = MODULES_DIR / src_zip.name
+        if src_zip.resolve() != dst.resolve():
+            dst.write_bytes(src_zip.read_bytes())
+        for s in specs:
+            self._unloaded.discard(s.family_id)
+        self.prefs.unloaded_families = sorted(self._unloaded)
+        save_studio_v1_prefs(self.prefs)
+        self.reload_all()
+        return specs
