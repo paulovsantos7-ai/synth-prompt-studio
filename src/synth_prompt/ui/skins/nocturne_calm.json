@@ -1,0 +1,17 @@
+{
+  "id": "nocturne_calm",
+  "name": "🌙 Nocturne Calm (Foco Profundo)",
+  "category": "neuro-dark",
+  "bg": "#040E1B",
+  "surface": "#182330",
+  "fg": "#DCE2E9",
+  "muted": "#A4ACB5",
+  "accent": "#45CDF2",
+  "accent_fg": "#090B10",
+  "border": "#303946",
+  "bg_alpha_default": 240,
+  "font_family": "Inter",
+  "font_pt": 10,
+  "anim_wave_enabled": true,
+  "cognitive_mode": "calm_deep_focus"
+}

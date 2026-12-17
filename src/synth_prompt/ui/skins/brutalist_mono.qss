@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: brutalist_mono (brutalist_high_velocity) */
+QWidget#launcherPage { background-color: #040404; color: #E1E1E1; }

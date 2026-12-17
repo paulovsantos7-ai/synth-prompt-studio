@@ -1,0 +1,17 @@
+{
+  "id": "brutalist_mono",
+  "name": "⬛ Brutalist Terminal (Mono Zero-Ornamento)",
+  "category": "neuro-dark",
+  "bg": "#040404",
+  "surface": "#151515",
+  "fg": "#E1E1E1",
+  "muted": "#ABABAB",
+  "accent": "#E4E4E4",
+  "accent_fg": "#090B10",
+  "border": "#2B2B2B",
+  "bg_alpha_default": 240,
+  "font_family": "JetBrains Mono",
+  "font_pt": 10,
+  "anim_wave_enabled": false,
+  "cognitive_mode": "brutalist_high_velocity"
+}

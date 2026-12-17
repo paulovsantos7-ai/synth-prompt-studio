@@ -279,24 +279,88 @@ def build_skin_bundle(
     scale_pct: int,
     high_contrast: bool,
     opacity_pct: int,
-    lua_bridge: LuaMotorBridge,
+    lua_bridge: LuaMotorBridge | None,
     load_skin_qss_fn: Callable[[str], tuple[Any, str]],
     skins_map: dict[str, Any],
 ) -> tuple[dict[str, Any], str]:
-    desc, base_qss = load_skin_qss_fn(skin_id)
-    skin_name = getattr(desc, "name", skin_id) if desc is not None else (
-        getattr(skins_map.get(skin_id), "name", skin_id)
+    from synth_prompt.ui.oklch_skin_engine import (
+        BUILTIN_SKINS as OKLCH_BUILTIN_SKINS,
+        build_global_qss,
+        resolve_from_descriptor,
+        resolve_skin as resolve_oklch_skin,
     )
-    hints, raw_colors = _extract_colors_from_qss(base_qss)
-    tokens = lua_bridge.call("skin_tokens", "resolve", {
-        "skin_id": skin_id,
-        "skin_name": skin_name,
-        "scale_pct": scale_pct,
-        "high_contrast": high_contrast,
-        "opacity_pct": opacity_pct,
-        "hints": hints,
-        "raw_colors": raw_colors,
-    })
-    if not tokens:
-        tokens = _fallback_tokens(skin_id, skin_name, scale_pct, high_contrast)
-    return tokens, _build_tokenized_qss(tokens)
+
+    desc, base_qss = load_skin_qss_fn(skin_id)
+    eff_desc = desc if desc is not None else skins_map.get(skin_id)
+    skin_name = getattr(eff_desc, "name", skin_id) if eff_desc is not None else skin_id
+
+    # 1. Resolve paleta autoritativa (OKLCH/APCA ou SkinDescriptor .json/.wsz — nunca poluída por styles.qss)
+    auth_tokens: dict[str, Any] = {}
+    if skin_id in OKLCH_BUILTIN_SKINS:
+        auth_tokens = resolve_oklch_skin(
+            skin_id,
+            scale_pct=scale_pct,
+            high_contrast=high_contrast,
+            opacity_pct=opacity_pct,
+        )
+    elif eff_desc is not None and hasattr(eff_desc, "bg"):
+        auth_tokens = resolve_from_descriptor(
+            eff_desc,
+            scale_pct=scale_pct,
+            high_contrast=high_contrast,
+            opacity_pct=opacity_pct,
+        )
+
+    # 2. Extrai apenas o override específico da skin (descarta styles.qss comum)
+    marker = "/* === SKIN OVERRIDE:"
+    override_qss = ""
+    if marker in base_qss:
+        parts = base_qss.split(marker, 1)[1].split("*/", 1)
+        override_qss = parts[1].strip() if len(parts) == 2 else ""
+
+    hints, raw_colors = _extract_colors_from_qss(override_qss or base_qss)
+    if auth_tokens:
+        hints = dict(hints or {})
+        hints.update({
+            "bg": auth_tokens["bg_deep"],
+            "surface": auth_tokens["surface"],
+            "text": auth_tokens["text"],
+            "accent": auth_tokens["accent"],
+            "border": auth_tokens["border"],
+        })
+        raw_colors = [
+            auth_tokens["bg_deep"],
+            auth_tokens["surface"],
+            auth_tokens["accent"],
+            auth_tokens["text"],
+            auth_tokens["border"],
+        ]
+
+    # 3. Mantém compatibilidade com quaisquer chaves extras do skin_tokens.lua
+    lua_tokens: dict[str, Any] = {}
+    if lua_bridge is not None:
+        try:
+            res = lua_bridge.call("skin_tokens", "resolve", {
+                "skin_id": skin_id,
+                "skin_name": skin_name,
+                "scale_pct": scale_pct,
+                "high_contrast": high_contrast,
+                "opacity_pct": opacity_pct,
+                "hints": hints,
+                "raw_colors": raw_colors,
+            })
+            if isinstance(res, dict):
+                lua_tokens = res
+        except Exception:
+            lua_tokens = {}
+    if not lua_tokens:
+        lua_tokens = _fallback_tokens(skin_id, skin_name, scale_pct, high_contrast)
+
+    tokens = dict(lua_tokens)
+    tokens.update(auth_tokens)
+
+    # 4. Combina regras legadas tokenizadas + QSS perceptual completo (com geometria, radius e fonte)
+    legacy_qss = _build_tokenized_qss(tokens)
+    modern_qss = build_global_qss(tokens)
+    full_qss = f"{legacy_qss}\n\n/* === OKLCH/APCA GLOBAL SKIN: {skin_id} === */\n{modern_qss}"
+    return tokens, full_qss

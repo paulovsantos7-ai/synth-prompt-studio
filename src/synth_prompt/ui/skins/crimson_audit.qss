@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: crimson_audit (adversarial_audit) */
+QWidget#launcherPage { background-color: #14020A; color: #E8DEE2; }

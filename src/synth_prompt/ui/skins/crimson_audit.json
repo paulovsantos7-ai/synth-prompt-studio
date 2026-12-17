@@ -1,0 +1,17 @@
+{
+  "id": "crimson_audit",
+  "name": "🛡️ Zero-Trust Red-Team (Auditoria / Alerta)",
+  "category": "neuro-dark",
+  "bg": "#14020A",
+  "surface": "#2A141E",
+  "fg": "#E8DEE2",
+  "muted": "#B6A6AC",
+  "accent": "#FF9A90",
+  "accent_fg": "#090B10",
+  "border": "#402B34",
+  "bg_alpha_default": 240,
+  "font_family": "Inter",
+  "font_pt": 10,
+  "anim_wave_enabled": true,
+  "cognitive_mode": "adversarial_audit"
+}

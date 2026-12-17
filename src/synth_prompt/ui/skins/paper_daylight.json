@@ -1,0 +1,17 @@
+{
+  "id": "paper_daylight",
+  "name": "📄 E-Ink Paper (Leitura Diurna)",
+  "category": "neuro-light",
+  "bg": "#F5F0E4",
+  "surface": "#D8D4CA",
+  "fg": "#1C1A18",
+  "muted": "#4F4D48",
+  "accent": "#A13124",
+  "accent_fg": "#FFFFFF",
+  "border": "#BCB8B0",
+  "bg_alpha_default": 240,
+  "font_family": "Inter",
+  "font_pt": 10,
+  "anim_wave_enabled": false,
+  "cognitive_mode": "daylight_zero_glare"
+}

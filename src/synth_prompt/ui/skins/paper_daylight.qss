@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: paper_daylight (daylight_zero_glare) */
+QWidget#launcherPage { background-color: #F5F0E4; color: #1C1A18; }

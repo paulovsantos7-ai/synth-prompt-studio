@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: sage_neuro (neurodivergent_low_noise) */
+QWidget#launcherPage { background-color: #092015; color: #DBE4DF; }

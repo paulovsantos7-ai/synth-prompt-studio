@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: atelier_amber (circadian_low_blue) */
+QWidget#launcherPage { background-color: #1F1001; color: #E7E0D9; }

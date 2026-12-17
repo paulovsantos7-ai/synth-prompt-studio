@@ -43,7 +43,7 @@ from synth_prompt.ui.skin_manager import (
     resolve_icons_dir,
 )
 
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.4.2"
 
 BLUE_TRANSLUCENT_LAUNCHER_QSS = """
 /* === PAINEL TRANSLÚCIDO AZUL — MENU TAXONÔMICO (v1.0.0) === */
@@ -1863,16 +1863,19 @@ def launch_app(argv: list[str] | None = None) -> None:
             )
             self._skin_tokens = tokens
 
+            from synth_prompt.ui.oklch_skin_engine import build_qpalette, repolish_tree
+
             app_inst = QApplication.instance()
             if app_inst is not None:
+                if app_inst.style() is None or app_inst.style().objectName().lower() != "fusion":
+                    app_inst.setStyle("Fusion")
+                app_inst.setPalette(build_qpalette(tokens))
                 app_inst.setStyleSheet(full_qss)
-            self.setStyleSheet(full_qss)
-            self.style().unpolish(self)
-            self.style().polish(self)
-            if self.studio is not None:
+            if self.styleSheet():
+                self.setStyleSheet("")
+            if self.studio is not None and self.studio.styleSheet():
                 self.studio.setStyleSheet("")
-                self.studio.style().unpolish(self.studio)
-                self.studio.style().polish(self.studio)
+            repolish_tree(self, clear_inline=False)
 
             # Sincroniza todos os seletores de skin sem loops
             for combo in (self.launcher_skin_combo, self.top_skin_combo):
@@ -1882,6 +1885,10 @@ def launch_app(argv: list[str] | None = None) -> None:
                     combo.setCurrentIndex(idx)
                     combo.blockSignals(False)
 
+            if hasattr(self, "card_title") and getattr(self, "_preview_taxon", None) is not None:
+                spec = self._preview_taxon
+                c_col = tokens.get("accent", spec.accent_color) if tokens.get("is_light") else spec.accent_color
+                self.card_title.setStyleSheet(f"font-size: 16px; font-weight: 900; color: {c_col};")
             if hasattr(self, "top_taxon_lbl"):
                 self._style_top_taxon_badge()
             if hasattr(self, "_game_deck"):

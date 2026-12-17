@@ -1,0 +1,17 @@
+{
+  "id": "atelier_amber",
+  "name": "🕯️ Circadian Amber (Noite / Baixa Luz Azul)",
+  "category": "neuro-dark",
+  "bg": "#1F1001",
+  "surface": "#352615",
+  "fg": "#E7E0D9",
+  "muted": "#B4A99E",
+  "accent": "#F6BD48",
+  "accent_fg": "#090B10",
+  "border": "#4C3D2E",
+  "bg_alpha_default": 240,
+  "font_family": "Inter",
+  "font_pt": 10,
+  "anim_wave_enabled": true,
+  "cognitive_mode": "circadian_low_blue"
+}

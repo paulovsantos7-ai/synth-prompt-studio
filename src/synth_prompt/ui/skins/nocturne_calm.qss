@@ -1,0 +1,2 @@
+/* OKLCH/APCA neuroergonomic skin: nocturne_calm (calm_deep_focus) */
+QWidget#launcherPage { background-color: #040E1B; color: #DCE2E9; }
