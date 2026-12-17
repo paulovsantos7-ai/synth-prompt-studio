@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.synth-prompt/schemas/registry.schema.json",
+  "title": "SYNTH-PROMPT Registry Schema (v1.1.0 Aditivo)",
+  "description": "Valida as chaves aditivas (environments, delivery_modes, tech_stack, conflict_rules) mantendo retrocompatibilidade total com o registry v0.3.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "environments": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/environment"
+      }
+    },
+    "delivery_modes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/delivery_mode"
+      }
+    },
+    "tech_stack": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/tech_item"
+      }
+    },
+    "conflict_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict_rule"
+      }
+    }
+  },
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "required": [
+        "label",
+        "shell",
+        "clipboard",
+        "heredoc_syntax",
+        "checksum",
+        "path_style",
+        "default_delivery",
+        "supports_deliveries",
+        "directive"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shell": {
+          "type": "string",
+          "enum": [
+            "bash",
+            "zsh",
+            "sh",
+            "pwsh",
+            "fish"
+          ]
+        },
+        "shell_prelude": {
+          "type": "string"
+        },
+        "clipboard": {
+          "type": "string",
+          "minLength": 1
+        },
+        "heredoc_syntax": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checksum": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path_style": {
+          "type": "string",
+          "enum": [
+            "posix",
+            "windows"
+          ]
+        },
+        "default_delivery": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supports_deliveries": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "directive": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "delivery_mode": {
+      "type": "object",
+      "required": [
+        "label",
+        "tier",
+        "requires_backup",
+        "hint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "requires_backup": {
+          "type": "boolean"
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "tech_item": {
+      "type": "object",
+      "required": [
+        "group",
+        "label",
+        "lock"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lock": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default_checks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "conflict_rule": {
+      "type": "object",
+      "required": [
+        "id",
+        "severity",
+        "msg"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "when_env": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "when_delivery": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "when_tech": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "when_text_regex": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "WARN",
+            "BLOCK"
+          ]
+        },
+        "fix_delivery": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix_replace": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "msg": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

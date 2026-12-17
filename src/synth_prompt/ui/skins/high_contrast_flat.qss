@@ -1,0 +1,8 @@
+/* High Contrast Flat — 21:1, zero translucidez */
+QWidget, QWidget#launcherShell, QWidget#launcherPage { background-color: #000000; color: #FFFFFF; }
+QFrame#glassCard, QFrame#modeCard, QFrame#skinBar { background-color: #0D0D0D; border: 2px solid #FFFFFF; border-radius: 0px; }
+QFrame#modeCard[selected="true"] { border: 3px solid #FFFF00; background-color: #141414; }
+QTextEdit, QLineEdit, QListWidget, QComboBox { background-color: #000000; color: #FFFFFF; border: 2px solid #FFFFFF; }
+QPushButton { background-color: #141414; color: #FFFFFF; border: 2px solid #FFFFFF; padding: 6px 12px; }
+QPushButton:checked, QPushButton#primaryCopyBtn, QPushButton#launchPrimaryBtn { background-color: #FFFF00; color: #000000; font-weight: 700; border: 2px solid #FFFF00; }
+QLabel#mutedNote, QLabel#launcherMuted { color: #D4D4D4; }

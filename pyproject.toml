@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synth-prompt"
+version = "0.2.0"
+description = "Meta-Prompt Synthesizer & Epistemic Prompt Library"
+requires-python = ">=3.11"
+dependencies = ["PyQt6>=6.7.0,<7.0.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3.0", "ruff>=0.8.0", "pyinstaller>=6.10.0"]
+
+[project.scripts]
+synth-prompt = "synth_prompt.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+synth_prompt = ["data/*.json", "ui/*.qss"]

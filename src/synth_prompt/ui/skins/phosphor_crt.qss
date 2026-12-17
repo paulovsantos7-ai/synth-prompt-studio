@@ -1,0 +1,8 @@
+/* Phosphor CRT P31 — WCAG AA >= 9.9:1 */
+QWidget, QWidget#launcherShell, QWidget#launcherPage { background-color: #070D08; color: #33FF66; font-family: "JetBrains Mono", monospace; }
+QFrame#glassCard, QFrame#modeCard, QFrame#skinBar { background-color: #0E1A10; border: 1px solid #1F5E32; border-radius: 4px; }
+QFrame#modeCard[selected="true"] { border: 2px solid #66FF99; background-color: #122416; }
+QTextEdit, QLineEdit, QListWidget, QComboBox { background-color: #050A06; color: #33FF66; border: 1px solid #1F5E32; }
+QPushButton { background-color: #102415; color: #33FF66; border: 1px solid #1F5E32; border-radius: 4px; padding: 5px 10px; }
+QPushButton:checked, QPushButton#primaryCopyBtn, QPushButton#launchPrimaryBtn { background-color: #66FF99; color: #051208; font-weight: 700; }
+QLabel#mutedNote, QLabel#launcherMuted { color: #72D68B; }

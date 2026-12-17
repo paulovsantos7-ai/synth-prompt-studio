@@ -1,0 +1,10 @@
+/* Winamp Classic 98 — WCAG AA >= 10:1 */
+QWidget, QWidget#launcherShell, QWidget#launcherPage { background-color: #1B1B28; color: #00FF00; font-family: "JetBrains Mono", monospace; }
+QFrame#glassCard, QFrame#modeCard, QFrame#skinBar { background-color: #232333; border: 2px solid #4A5A7A; border-radius: 2px; }
+QFrame#modeCard[selected="true"] { border: 2px solid #FFD700; background-color: #293C5A; }
+QTextEdit, QLineEdit, QListWidget, QComboBox { background-color: #101018; color: #00FF00; border: 1px solid #4A5A7A; border-radius: 2px; }
+QPushButton { background-color: #293C5A; color: #00FF00; border: 1px solid #64748B; border-radius: 2px; padding: 5px 10px; }
+QPushButton:checked, QPushButton#primaryCopyBtn, QPushButton#launchPrimaryBtn { background-color: #FFD700; color: #12121A; font-weight: 700; border: 1px solid #FFD700; }
+QLabel#mutedNote, QLabel#launcherMuted { color: #8BE88B; }
+QTabBar::tab { background: #232333; color: #8BE88B; border: 1px solid #4A5A7A; padding: 5px 12px; }
+QTabBar::tab:selected { background: #293C5A; color: #FFD700; font-weight: 700; }

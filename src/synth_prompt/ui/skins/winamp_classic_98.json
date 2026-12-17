@@ -1,0 +1,16 @@
+{
+  "id": "winamp_classic_98",
+  "name": "Winamp Classic 98",
+  "category": "winamp",
+  "bg": "#1B1B28",
+  "surface": "#232333",
+  "fg": "#00FF00",
+  "muted": "#8BE88B",
+  "accent": "#FFD700",
+  "accent_fg": "#12121A",
+  "border": "#4A5A7A",
+  "bg_alpha_default": 255,
+  "font_family": "JetBrains Mono",
+  "font_pt": 10,
+  "anim_wave_enabled": false
+}

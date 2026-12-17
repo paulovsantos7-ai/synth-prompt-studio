@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Ambiente, builds e patches locais
+.patch_backups/
+*.py[cod]
+apply_patch_*.py

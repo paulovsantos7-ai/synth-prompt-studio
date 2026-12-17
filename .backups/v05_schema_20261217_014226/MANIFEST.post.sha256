@@ -1,0 +1,4 @@
+540dbef0f9f7f6991bc23e1d5e6f0c65de298150e3148d660ad170e25f9b822e  src/synth_prompt/data/registry.json
+2d3b0a38e1eaa3ddbb49f7c1e6b65ea9918d086b80f60d038363e9d4acd3ddbe  src/synth_prompt/data/registry.schema.json
+b0948fb6e0a2424202c8cac7569abae6b8a33ef0e518e85aa8eaa685ba8025b3  src/synth_prompt/core/engine.py
+69ddcfc3ff4e3b025f877add831a70cbace2d2f01828e21b5c874204f6b3515b  tests/test_schema_additive.py

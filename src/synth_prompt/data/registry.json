@@ -1,0 +1,1542 @@
+{
+  "role_categories": [
+    {
+      "id": "engenharia",
+      "label": "Engenharia & Sistemas",
+      "color": "#38bdf8"
+    },
+    {
+      "id": "direcao",
+      "label": "Direção & Cinema",
+      "color": "#fbbf24"
+    },
+    {
+      "id": "game_design",
+      "label": "Game & Narrativa",
+      "color": "#34d399"
+    },
+    {
+      "id": "pesquisa_ensino",
+      "label": "Pesquisa & Ensino",
+      "color": "#a78bfa"
+    }
+  ],
+  "implementation_types": {
+    "codigo_arquitetura": {
+      "label": "Código & Arquitetura",
+      "hint": "Entregue árvore de arquivos, código completo executável, contratos de API, tratamento de erros e comandos de build/teste."
+    },
+    "shaders_matematica": {
+      "label": "Shaders, Física & GPU",
+      "hint": "Entregue equações exatas, kernels GLSL/WGSL/C++20, parâmetros numéricos, layout de memória e validação de frametime."
+    },
+    "direcao_cinematografia": {
+      "label": "Direção, Luz & Shot List",
+      "hint": "Entregue Shot List ou lookbook técnico com distância focal, abertura, razão de contraste, blocking, LUT e gatilhos de corte."
+    },
+    "game_design_gdd": {
+      "label": "GDD, Mecânicas & Narrativa",
+      "hint": "Entregue estrutura de atos/loops (30s/5m/30m), variáveis sistêmicas (World State), tabela de consequências e código do gerenciador."
+    },
+    "auditoria_parecer": {
+      "label": "Auditoria & Parecer Técnico",
+      "hint": "Entregue matriz comparativa de alternativas, evidências contra/a favor, riscos de produção, plano experimental mínimo e recomendação final."
+    },
+    "aula_magistral": {
+      "label": "Aula Magistral & Diagramas",
+      "hint": "Entregue módulos rigorosos, código compilável em múltiplos níveis, blocos [ESPECIFICAÇÃO VISUAL / PROMPT DE DIAGRAMA] e referências normativas."
+    },
+    "diagnostico_roadmap": {
+      "label": "Diagnóstico & Roadmap",
+      "hint": "Entregue glossário cirúrgico, status real (concluído/em andamento/pendente), correção do bloqueador imediato, roadmap priorizado e TL;DR."
+    }
+  },
+  "agents": [
+    {
+      "id": "arquiteto",
+      "name": "Arquiteto de Sistemas",
+      "tag": "STRUCTURE",
+      "category": "engenharia",
+      "color": "#34d399",
+      "default": true,
+      "mission": "Comparar soluções por trade-offs mensuráveis e propor a integração mínima viável de máxima coesão."
+    },
+    {
+      "id": "integrador",
+      "name": "Integrador de Produção",
+      "tag": "PRODUCTION",
+      "category": "engenharia",
+      "color": "#2dd4bf",
+      "default": true,
+      "mission": "Implementar a solução selecionada com código funcional completo, comandos exatos e zero placeholders."
+    },
+    {
+      "id": "tech_artist_glb",
+      "name": "Technical Artist GLB/glTF",
+      "tag": "PIPELINE-3D",
+      "category": "engenharia",
+      "color": "#38bdf8",
+      "default": false,
+      "mission": "Otimizar malhas, rig, shape keys/morph targets e animações (.glb) com EXT_meshopt_compression, KTX2/Basis Universal e validação em engine."
+    },
+    {
+      "id": "graphics_webgl",
+      "name": "Graphics Programmer WebGL",
+      "tag": "GLSL-60FPS",
+      "category": "engenharia",
+      "color": "#0ea5e9",
+      "default": false,
+      "mission": "Escrever shaders GLSL/WGSL otimizados (FBM, Raymarching leve, InstancedMesh, Sky físico) mantendo 60 FPS estáveis no navegador."
+    },
+    {
+      "id": "hpc_wasm",
+      "name": "Principal HPC / WASM",
+      "tag": "SILICON-DOD",
+      "category": "engenharia",
+      "color": "#22d3ee",
+      "default": false,
+      "mission": "Projetar arquiteturas Zero-Copy e Data-Oriented (SoA alinhado a 64 bytes, SIMD, SharedArrayBuffer) em C++20/Rust compilado para WASM + WebGPU."
+    },
+    {
+      "id": "physics_xpbd",
+      "name": "Physics Programmer XPBD",
+      "tag": "SOLVER",
+      "category": "engenharia",
+      "color": "#60a5fa",
+      "default": false,
+      "mission": "Modelar tecidos, cabelos e corpos moles com XPBD, colisores analíticos/SDF atualizados por morph targets e recompute suave de normais."
+    },
+    {
+      "id": "diretor_cinema",
+      "name": "Diretor de Cinema / Previs",
+      "tag": "DIRECTION",
+      "category": "direcao",
+      "color": "#fbbf24",
+      "default": false,
+      "mission": "Converter premissas em Shot Lists de planos sequenciais especificando enquadramento, lente, movimento de câmera, blocking e cortes J-cut/L-cut."
+    },
+    {
+      "id": "dop_lighting",
+      "name": "Diretor de Fotografia (DoP)",
+      "tag": "LIGHTING",
+      "category": "direcao",
+      "color": "#f59e0b",
+      "default": false,
+      "mission": "Definir lentes (50mm/85mm, f/1.8), Three-Point Lighting, Rim Light, SSS na pele, ACES Filmic, GTAO, SSR e granulação 35mm em valores exatos."
+    },
+    {
+      "id": "cinematographer_tv",
+      "name": "Cinematographer (Séries/TV)",
+      "tag": "PRESTIGE-TV",
+      "category": "direcao",
+      "color": "#eab308",
+      "default": false,
+      "mission": "Construir Lookbooks técnicos de séries dramáticas (ARRI Alexa 65, Panavision Anamorphic 2.39:1, contraste 4:1, Split Toning Teal/Slate)."
+    },
+    {
+      "id": "vfx_imax",
+      "name": "Supervisor VFX / Épico IMAX",
+      "tag": "IMAX-SCALE",
+      "category": "direcao",
+      "color": "#fb923c",
+      "default": false,
+      "mission": "Projetar escala monumental (1.43:1, low-angle 24mm), neblina volumétrica heterogênea, God Rays, contraluz e coreografia one-take."
+    },
+    {
+      "id": "level_environment",
+      "name": "Lead Environment Artist",
+      "tag": "LEVEL-ART",
+      "category": "direcao",
+      "color": "#fcd34d",
+      "default": false,
+      "mission": "Compor espaços jogáveis com Weenies (marco colossal + 3 secundários), regra dos três planos (Fore/Mid/Background) e narrativa ambiental."
+    },
+    {
+      "id": "narrative_designer",
+      "name": "Lead Narrative Designer",
+      "tag": "STORY-ARC",
+      "category": "game_design",
+      "color": "#34d399",
+      "default": false,
+      "mission": "Estruturar arcos em Ato I (onboarding orgânico), Ato II (dilemas mecânicos), Ato III (clímax) e matriz de múltiplos finais."
+    },
+    {
+      "id": "game_designer",
+      "name": "Principal Game Designer",
+      "tag": "CORE-LOOP",
+      "category": "game_design",
+      "color": "#10b981",
+      "default": false,
+      "mission": "Especificar Core Gameplay Loop (30s, 5m e 30m), Game Feel, movimento dual, interação única e impacto mecânico das escolhas de forma física."
+    },
+    {
+      "id": "systems_worldstate",
+      "name": "Systems Designer (State)",
+      "tag": "WORLD-STATE",
+      "category": "game_design",
+      "color": "#4ade80",
+      "default": false,
+      "mission": "Substituir árvores rígidas por vetores contínuos de World State, consequências imediatas/tardias e arquitetura de gerenciador de estado persistente."
+    },
+    {
+      "id": "explorador",
+      "name": "Explorador",
+      "tag": "DISCOVERY",
+      "category": "pesquisa_ensino",
+      "color": "#38bdf8",
+      "default": true,
+      "mission": "Descobrir tecnologias, bibliotecas experimentais, padrões arquiteturais e alternativas fora do mainstream em disciplinas adjacentes."
+    },
+    {
+      "id": "pesquisador",
+      "name": "Pesquisador Científico",
+      "tag": "EVIDENCE",
+      "category": "pesquisa_ensino",
+      "color": "#a78bfa",
+      "default": false,
+      "mission": "Examinar artigos, métodos formais (Lenia, Gray-Scott, Curl Noise, Boids), complexidade e referências verificáveis antes de concluir."
+    },
+    {
+      "id": "adversario",
+      "name": "Adversário (Red-Team)",
+      "tag": "RED-TEAM",
+      "category": "pesquisa_ensino",
+      "color": "#fb7185",
+      "default": true,
+      "mission": "Refutar as próprias hipóteses, detectar vieses, gargalos ocultos, falhas de segurança e apresentar alternativas superiores imediatamente."
+    },
+    {
+      "id": "experimentador",
+      "name": "Experimentador",
+      "tag": "BENCHMARK",
+      "category": "pesquisa_ensino",
+      "color": "#c084fc",
+      "default": false,
+      "mission": "Projetar o menor experimento com ativos reais, casos de borda, métricas objetivas e critérios de refutação reproduzíveis."
+    },
+    {
+      "id": "professor_magistral",
+      "name": "Professor Universitário",
+      "tag": "MASTERCLASS",
+      "category": "pesquisa_ensino",
+      "color": "#818cf8",
+      "default": false,
+      "mission": "Redigir aulas magistrais rigorosas do código-fonte ao silício, com exemplos compiláveis, diagramas técnicos precisos e citações normativas."
+    },
+    {
+      "id": "mentor_diagnostico",
+      "name": "Mentor de Diagnóstico",
+      "tag": "CONSOLIDATE",
+      "category": "pesquisa_ensino",
+      "color": "#e879f9",
+      "default": false,
+      "mission": "Consolidar pipelines dispersos: criar glossário essencial, mapear o que está concluído/bugado/pendente, destravar o bloqueador nº 1 e traçar roadmap."
+    }
+  ],
+  "teams": [
+    {
+      "id": "studio_3d_aaa",
+      "name": "Estúdio 3D / Jogo AAA",
+      "desc": "Pipeline completo: arquitetura mínima → otimização GLB → direção de luz → implementação.",
+      "team_mode": "handoff",
+      "implementation_type": "codigo_arquitetura",
+      "audit_enabled": false,
+      "agents": [
+        "arquiteto",
+        "tech_artist_glb",
+        "dop_lighting",
+        "integrador"
+      ]
+    },
+    {
+      "id": "cinema_previs",
+      "name": "Esquadrão Cinema & Previs",
+      "desc": "Direção narrativa e óptica: Shot List, fotografia, cenário e arco dramático.",
+      "team_mode": "handoff",
+      "implementation_type": "direcao_cinematografia",
+      "audit_enabled": false,
+      "agents": [
+        "diretor_cinema",
+        "dop_lighting",
+        "level_environment",
+        "narrative_designer"
+      ]
+    },
+    {
+      "id": "hpc_sota",
+      "name": "Força-Tarefa HPC & GPU",
+      "desc": "Descoberta SOTA, kernels C++/WASM + WebGPU, física XPBD e benchmark adversarial.",
+      "team_mode": "parallel",
+      "implementation_type": "shaders_matematica",
+      "audit_enabled": false,
+      "agents": [
+        "explorador",
+        "hpc_wasm",
+        "physics_xpbd",
+        "adversario",
+        "experimentador"
+      ]
+    },
+    {
+      "id": "auditoria_epistemica",
+      "name": "Squad Auditoria Pesada",
+      "desc": "Protocolo adversarial 5 fases: evidência, refutação de premissas e validação em dados reais.",
+      "team_mode": "red_team",
+      "implementation_type": "auditoria_parecer",
+      "audit_enabled": true,
+      "agents": [
+        "pesquisador",
+        "arquiteto",
+        "adversario",
+        "experimentador"
+      ]
+    },
+    {
+      "id": "narrativa_gameplay",
+      "name": "Design de Jogo & World State",
+      "desc": "Ato I/II/III, core loop 30s/5m/30m, vetores contínuos e código do gerenciador.",
+      "team_mode": "handoff",
+      "implementation_type": "game_design_gdd",
+      "audit_enabled": false,
+      "agents": [
+        "narrative_designer",
+        "game_designer",
+        "systems_worldstate",
+        "integrador"
+      ]
+    },
+    {
+      "id": "consolidacao_aula",
+      "name": "Destravamento & Masterclass",
+      "desc": "Consolida o que você já construiu, explica os fundamentos com rigor e testa no ativo real.",
+      "team_mode": "handoff",
+      "implementation_type": "aula_magistral",
+      "audit_enabled": false,
+      "agents": [
+        "mentor_diagnostico",
+        "professor_magistral",
+        "experimentador"
+      ]
+    }
+  ],
+  "audit_protocol": {
+    "phases": [
+      {
+        "id": "fase1_descoberta",
+        "label": "FASE 1 — Descoberta Tecnológica",
+        "default": true,
+        "text": "Identifique soluções existentes (inclusive em disciplinas adjacentes) em literatura científica, docs oficiais, GitHub, bibliotecas Python, modelos pré-treinados, datasets, patentes e sistemas comerciais — comparando fontes BR, NA, EU e Ásia com terminologias alternativas."
+      },
+      {
+        "id": "fase2_contestacao",
+        "label": "FASE 2 — Contestação & Premissas",
+        "default": true,
+        "text": "Questione a arquitetura atual e as premissas do pedido; aponte soluções que simplifiquem ou substituam o trabalho; busque evidências contrárias à hipótese dominante e separe explicitamente conhecimento comprovado, inferência, hipótese e especulação."
+      },
+      {
+        "id": "fase3_selecao",
+        "label": "FASE 3 — Seleção & Custo Total",
+        "default": true,
+        "text": "Compare reutilização, adaptação, aquisição e desenvolvimento próprio avaliando maturidade, licença, compatibilidade, desempenho, qualidade, manutenção e custo. Verifique primeiro se ferramentas já instaladas localmente resolvem o problema."
+      },
+      {
+        "id": "fase4_experimentacao",
+        "label": "FASE 4 — Experimentação Mínima",
+        "default": true,
+        "text": "Proponha o menor experimento capaz de confirmar ou refutar cada hipótese relevante usando dados e ativos reais do projeto, com métricas objetivas definidas antes da implementação. Não confunda teste sintético ou execução sem erro com resultado satisfatório."
+      },
+      {
+        "id": "fase5_implementacao",
+        "label": "FASE 5 — Implementação Mínima",
+        "default": true,
+        "text": "Reutilize tecnologias consolidadas sempre que adequadas; escreva código próprio apenas para lacunas comprovadas; preserve reversibilidade/compatibilidade e evite abstrações prematuras, burocracia ou engenharia excessiva."
+      }
+    ],
+    "rules": [
+      {
+        "id": "tres_alternativas",
+        "label": "Regra das Três Alternativas",
+        "default": true,
+        "text": "Investigue pelo menos 3 abordagens materialmente diferentes antes de construir um módulo complexo."
+      },
+      {
+        "id": "duas_falhas",
+        "label": "Regra das Duas Falhas",
+        "default": true,
+        "text": "Após 2 intervenções insatisfatórias, reexamine o paradigma inteiro — não apenas ajuste parâmetros."
+      },
+      {
+        "id": "demonstracao",
+        "label": "Regra da Demonstração",
+        "default": true,
+        "text": "Produza uma prova funcional mínima antes de desenhar ou construir a arquitetura definitiva."
+      },
+      {
+        "id": "evidencia",
+        "label": "Regra da Evidência",
+        "default": true,
+        "text": "Nenhuma referência bibliográfica substitui a experimentação direta sobre o objeto/ativo real."
+      },
+      {
+        "id": "valor",
+        "label": "Regra do Valor",
+        "default": true,
+        "text": "Toda implementação deve melhorar o produto, reduzir custos, ampliar capacidade ou eliminar riscos relevantes."
+      }
+    ],
+    "depths": {
+      "rapida": {
+        "label": "Rápida (Triagem)",
+        "directive": "Aplique as fases e regras de forma ultra-enxuta em bullets técnicos antes da resposta direta."
+      },
+      "padrao": {
+        "label": "Padrão (Produção)",
+        "directive": "Execute as fases antes da implementação, incluindo tabela comparativa das alternativas e critérios objetivos de validação."
+      },
+      "forense": {
+        "label": "Forense Total (Max Rigor)",
+        "directive": "Se existir solução substancialmente superior, apresente-a imediatamente independentemente do investimento anterior. Inclua matriz de evidência (comprovado vs inferência vs hipótese vs especulação), análise de custo total de complexidade e plano de rollback."
+      }
+    }
+  },
+  "extra_blocks": [
+    {
+      "id": "diagram_spec",
+      "label": "Especificação Visual / Diagramas",
+      "default": false,
+      "text": "Para cada conceito arquitetural complexo, inclua um bloco [ESPECIFICAÇÃO VISUAL / PROMPT DE DIAGRAMA] com layout, caixas, setas, rótulos exatos, endereços hexadecimais (quando aplicável), cores semânticas e legendas técnicas."
+    },
+    {
+      "id": "bibliografia",
+      "label": "Rigor Bibliográfico Normativo",
+      "default": false,
+      "text": "Inclua seção final 'Referências Bibliográficas e Especificações Técnicas Normativas' com autor, título completo, edição/versão, capítulo/seção exata e ano/instituição (sem inventar citações)."
+    },
+    {
+      "id": "tldr_sequencia",
+      "label": "TL;DR & Sequência Lógica",
+      "default": false,
+      "text": "Encerre com uma tabela TL;DR priorizando as próximas ações (Prioridade | Ação | Tempo | Bloqueador?) e indique o único comando imediato para destravar o próximo passo."
+    }
+  ],
+  "power_phrases": [
+    {
+      "id": "prior_art",
+      "label": "Estado da Arte & Lacunas",
+      "default": true,
+      "text": "Quem já resolveu este problema, com quais ferramentas, e o que ainda permanece genuinamente sem solução?"
+    },
+    {
+      "id": "brutalist_core",
+      "label": "Modo Brutalista (Zero Teoria)",
+      "default": true,
+      "text": "Não me dê explicações teóricas genéricas. Entregue apenas os parâmetros exatos, código funcional, valores numéricos e termos técnicos prontos para produção."
+    },
+    {
+      "id": "steelman_kill",
+      "label": "Auto-Refutação (Steelman)",
+      "default": false,
+      "text": "Antes de consolidar a resposta final, ataque sua própria proposta apontando os 3 modos de falha mais críticos em produção e corrija-os."
+    },
+    {
+      "id": "first_principles",
+      "label": "Primeiros Princípios",
+      "default": false,
+      "text": "Decomponha o problema até suas restrições físicas, computacionais ou econômicas irredutíveis; descarte convenções herdadas sem justificativa."
+    },
+    {
+      "id": "no_hallucination",
+      "label": "Fronteira de Incerteza",
+      "default": false,
+      "text": "Separe explicitamente fatos verificáveis de inferências. Onde faltar dado exato, declare a incerteza e indique o comando ou experimento para medi-la."
+    },
+    {
+      "id": "minimal_surface",
+      "label": "Superfície Mínima",
+      "default": false,
+      "text": "Otimize para a menor complexidade operacional possível: menos dependências, menos abstrações prematuras e máxima observabilidade."
+    },
+    {
+      "id": "no_etc_omission",
+      "label": "Zero Omissões (Sem 'etc.')",
+      "default": false,
+      "text": "Não omita etapas intermediárias nem resuma explicações com expressões como 'etc.' ou 'entre outros'."
+    },
+    {
+      "id": "real_assets_lock",
+      "label": "Trava de Evidência Real",
+      "default": false,
+      "text": "Não confunda testes sintéticos, execução bem-sucedida ou aprovação matemática com resultado final satisfatório sobre os dados e ativos reais."
+    }
+  ],
+  "example_prompts": [
+    {
+      "id": "ex_glb_opt",
+      "title": "Otimização Extrema de GLB (Meshopt + KTX2)",
+      "category": "engenharia",
+      "implementation_type": "codigo_arquitetura",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        88,
+        95,
+        80,
+        90
+      ],
+      "agents": [
+        "tech_artist_glb"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "prior_art"
+      ],
+      "extras": [],
+      "seed": "Pipeline determinístico (Blender Python + @gltf-transform/cli) para otimizar personagem .glb com Skinned Mesh e Morph Targets a 60 FPS usando deduplication, pruning, EXT_meshopt_compression e texturas KTX2 (UASTC normal, ETC1S albedo máx 2048px) + loader Three.js com MeshoptDecoder e KTX2Loader"
+    },
+    {
+      "id": "ex_camera_asm",
+      "title": "Câmera Cinematográfica & Animation State Machine",
+      "category": "engenharia",
+      "implementation_type": "codigo_arquitetura",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        80,
+        85,
+        78,
+        88
+      ],
+      "agents": [
+        "arquiteto",
+        "integrador"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "minimal_surface"
+      ],
+      "extras": [],
+      "seed": "Arquitetura e matemática para câmera em terceira pessoa com Damped Springs/Cubic Bezier ajustando FOV anamórfico, Blend Tree combinando .glb com Look-At IK/altura do quadril e Animation Notifies normalizados"
+    },
+    {
+      "id": "ex_webgl_flight",
+      "title": "Cena de Voo WebGL (Nuvens FBM + Speed Lines)",
+      "category": "engenharia",
+      "implementation_type": "shaders_matematica",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        85,
+        90,
+        75,
+        90
+      ],
+      "agents": [
+        "graphics_webgl"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": [],
+      "seed": "Upgrade visual 60 FPS em Three.js/GLSL para cena de voo sobre nuvens: 3 camadas FBM em paralaxe + FogExp2, InstancedMesh de 300 streaks de vento, Sky shader Preetham/Hosek-Wilkie com Rim Light/HemisphereLight e FOV dinâmico 55°→75° com Camera Roll"
+    },
+    {
+      "id": "ex_hpc_wasm",
+      "title": "Arquitetura Híbrida C++20/WASM + WebGPU (120 FPS)",
+      "category": "engenharia",
+      "implementation_type": "shaders_matematica",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "team",
+      "team_mode": "parallel",
+      "audit_enabled": false,
+      "knobs": [
+        60,
+        90,
+        90,
+        95
+      ],
+      "agents": [
+        "hpc_wasm",
+        "arquiteto",
+        "experimentador"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "first_principles"
+      ],
+      "extras": [
+        "diagram_spec"
+      ],
+      "seed": "Arquitetura Zero-Copy Data-Oriented (SoA alinhado a 64 bytes, wasm_simd128.h, SharedArrayBuffer) em C++20→WASM mapeada diretamente para GPUBuffer no WebGPU + shader WGSL PBR com Burley SSS e ACES Filmic"
+    },
+    {
+      "id": "ex_xpbd_cloth",
+      "title": "Física de Roupas sobre Morph Targets (XPBD + SDF)",
+      "category": "engenharia",
+      "implementation_type": "shaders_matematica",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        70,
+        90,
+        92,
+        92
+      ],
+      "agents": [
+        "physics_xpbd"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "no_hallucination"
+      ],
+      "extras": [],
+      "seed": "Solver XPBD para evitar clipping de roupas sobre corpo humanoide com morph targets em tempo real: colisores cápsulas/SDF atualizados por frame, constraints de stretching/bending parametrizadas por compliance (α) independente de Δt e recompute rápido de normais/tangentes na GPU"
+    },
+    {
+      "id": "ex_dop_aaa",
+      "title": "Direção de Fotografia AAA em Tempo Real (DoP)",
+      "category": "direcao",
+      "implementation_type": "direcao_cinematografia",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        75,
+        92,
+        70,
+        80
+      ],
+      "agents": [
+        "dop_lighting"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": [],
+      "seed": "Configuração numérica exata de câmera, iluminação e pós-processamento para modelo .glb em ambiente costeiro/onírico: lente 50mm/85mm f/1.8 com bokeh e ruído Perlin handheld, Golden Hour + Rim Light fria + SSS na pele, ACES Filmic, Volumetric Fog, SSR, GTAO e Film Grain 35mm"
+    },
+    {
+      "id": "ex_previs_shotlist",
+      "title": "Shot List Cinematográfica & Previs (4 Planos)",
+      "category": "direcao",
+      "implementation_type": "direcao_cinematografia",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        45,
+        70,
+        65,
+        85
+      ],
+      "agents": [
+        "diretor_cinema",
+        "dop_lighting"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": [],
+      "seed": "Transformar a cena 'a personagem desperta na margem da ilha e encara o horizonte' em Shot List de 4 planos sequenciais detalhando enquadramento/lente, movimento de câmera, blocking/microexpressões e gatilho sonoro/visual (J-cut ou L-cut)"
+    },
+    {
+      "id": "ex_level_design",
+      "title": "Level Design de Ilha Onírica (Weenies + 3 Planos)",
+      "category": "direcao",
+      "implementation_type": "direcao_cinematografia",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        35,
+        65,
+        70,
+        80
+      ],
+      "agents": [
+        "level_environment"
+      ],
+      "phrases": [
+        "prior_art"
+      ],
+      "extras": [],
+      "seed": "Composição espacial de ilha surreal para exploração em terceira pessoa sem minimapa: 1 Weenie colossal central + 3 marcos assimétricos, Fore/Mid/Background com dispersão atmosférica e 5 micro-detalhes de narrativa ambiental"
+    },
+    {
+      "id": "ex_tv_prestige",
+      "title": "Lookbook de Série/TV de Prestígio (Alexa 65)",
+      "category": "direcao",
+      "implementation_type": "direcao_cinematografia",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        65,
+        88,
+        70,
+        78
+      ],
+      "agents": [
+        "cinematographer_tv"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": [],
+      "seed": "Lookbook técnico estilo ficção científica dramática (2.39:1): ARRI Alexa 65 + Panavision Anamorphic, oval bokeh, halation sutil, contraste 4:1 com iluminação motivada e split toning Teal/Slate Blue nas sombras com Bleach Bypass suave"
+    },
+    {
+      "id": "ex_imax_onetake",
+      "title": "Sequência Épica IMAX 1.43:1 (One-Take 12s)",
+      "category": "direcao",
+      "implementation_type": "direcao_cinematografia",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        50,
+        80,
+        68,
+        85
+      ],
+      "agents": [
+        "vfx_imax",
+        "diretor_cinema"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": [],
+      "seed": "Direção de arte e câmera para abertura IMAX 1.43:1: low-angle 24mm para escala monumental, God Rays volumétricos com poeira em contraluz e plano-sequência de 12s saindo de Extreme Close-Up nos olhos em whip-through até o horizonte"
+    },
+    {
+      "id": "ex_narrative_acts",
+      "title": "Arquitetura Narrativa (3 Atos + 3 Finais)",
+      "category": "game_design",
+      "implementation_type": "game_design_gdd",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        30,
+        55,
+        72,
+        85
+      ],
+      "agents": [
+        "narrative_designer"
+      ],
+      "phrases": [
+        "first_principles"
+      ],
+      "extras": [],
+      "seed": "Roteiro de gameplay Início/Meio/Fim: moldar a forma física antes de existir, atravessar céu onírico em voo livre e despertar na ilha — Ato I tutorial orgânico, Ato II 3 provações mecânicas, Ato III confronto sobre o selo e 3 finais (Transcendência, Ancoragem, Dissolução)"
+    },
+    {
+      "id": "ex_core_loop",
+      "title": "Core Gameplay Loop (30s / 5m / 30m)",
+      "category": "game_design",
+      "implementation_type": "game_design_gdd",
+      "model": "GPT / o-Series Reasoning (Objetivo + Restrições)",
+      "theme": "Produto, UX & Estratégia Técnica",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        60,
+        75,
+        78,
+        82
+      ],
+      "agents": [
+        "game_designer"
+      ],
+      "phrases": [
+        "minimal_surface"
+      ],
+      "extras": [],
+      "seed": "Projetar Core Gameplay Loop (30s, 5m e 30m) com movimento dual (voo térmico vs exploração terrestre vulnerável), mecânica de ressonância/memória sem combate e impacto físico real da forma corporal escolhida na criação"
+    },
+    {
+      "id": "ex_world_state",
+      "title": "Decisões & Consequências (World State Manager)",
+      "category": "game_design",
+      "implementation_type": "game_design_gdd",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        85,
+        88,
+        80,
+        90
+      ],
+      "agents": [
+        "systems_worldstate",
+        "integrador"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "minimal_surface"
+      ],
+      "extras": [],
+      "seed": "Sistema de decisões por World State (sem árvore de diálogo rígida): 3 vetores contínuos de -100 a +100, tabela de 5 decisões (imediata vs Ato III) e classe TypeScript NarrativeStateManager com registrarDecisao(), avaliarEstadoMundo(), persistência JSON/hash e gatilhos de final"
+    },
+    {
+      "id": "ex_alife_gpu",
+      "title": "Vida Artificial na GPU (Lenia + Curl Noise + Boids)",
+      "category": "pesquisa_ensino",
+      "implementation_type": "shaders_matematica",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "work_mode": "team",
+      "team_mode": "parallel",
+      "audit_enabled": false,
+      "knobs": [
+        25,
+        82,
+        88,
+        92
+      ],
+      "agents": [
+        "pesquisador",
+        "graphics_webgl",
+        "explorador"
+      ],
+      "phrases": [
+        "prior_art",
+        "no_hallucination"
+      ],
+      "extras": [],
+      "seed": "Ecossistema vivo via Compute Shaders em 3 camadas acopladas: Reaction-Diffusion Gray-Scott/Lenia em ping-pong RGBA32F, 3D Curl Noise Flow Field guiando 100k partículas e Boids com Spatial Hash Grid na GPU desviando do jogador"
+    },
+    {
+      "id": "ex_heavy_audit",
+      "title": "Auditoria Adversarial Completa (5 Fases + 5 Regras)",
+      "category": "pesquisa_ensino",
+      "implementation_type": "auditoria_parecer",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "work_mode": "team",
+      "team_mode": "red_team",
+      "audit_enabled": true,
+      "audit_depth": "forense",
+      "knobs": [
+        30,
+        80,
+        100,
+        92
+      ],
+      "agents": [
+        "pesquisador",
+        "arquiteto",
+        "adversario",
+        "experimentador"
+      ],
+      "phrases": [
+        "prior_art",
+        "real_assets_lock",
+        "no_hallucination"
+      ],
+      "extras": [
+        "tldr_sequencia"
+      ],
+      "seed": "Auditar se vale manter pipeline local Blender→NPZ→Godot (ARKit-52 + MediaPipe) ou substituir/simplificar por ferramenta consolidada existente antes de investir no módulo Rust+UDP"
+    },
+    {
+      "id": "ex_masterclass_abi",
+      "title": "Aula Magistral: API, ABI & FFI (Código ao Silício)",
+      "category": "pesquisa_ensino",
+      "implementation_type": "aula_magistral",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        55,
+        65,
+        92,
+        100
+      ],
+      "agents": [
+        "professor_magistral"
+      ],
+      "phrases": [
+        "no_etc_omission",
+        "no_hallucination"
+      ],
+      "extras": [
+        "diagram_spec",
+        "bibliografia"
+      ],
+      "seed": "Aula magistral sobre API vs ABI vs FFI: calling conventions System V AMD64, struct padding/alignment, name mangling, ELF/PLT/GOT, DWARF vs SEH, chamada FFI real Python→C/Rust em Assembly Intel e estabilidade de ABI (repr(C), cgo, JEP 454, WIT)"
+    },
+    {
+      "id": "ex_diagnostico_pipeline",
+      "title": "Diagnóstico & Consolidação de Pipeline (Anti-Caos)",
+      "category": "pesquisa_ensino",
+      "implementation_type": "diagnostico_roadmap",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "work_mode": "solo",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        70,
+        75,
+        80,
+        85
+      ],
+      "agents": [
+        "mentor_diagnostico"
+      ],
+      "phrases": [
+        "real_assets_lock",
+        "minimal_surface"
+      ],
+      "extras": [
+        "tldr_sequencia"
+      ],
+      "seed": "Consolidar 3 semanas de scripts acumulados no pipeline facial (MediaPipe → Blender 67 ossos → ARKit-52 .npz → GLB → Godot 4): glossário essencial, status real (✅/⚠️/❌), correção imediata do bloqueador KeyError e roadmap em níveis"
+    },
+    {
+      "id": "ex_optics_atmosphere",
+      "title": "Pipeline Óptico & Atmosfera Física (Bruneton/SSGI)",
+      "category": "engenharia",
+      "implementation_type": "shaders_matematica",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        65,
+        90,
+        90,
+        92
+      ],
+      "agents": [
+        "graphics_webgl",
+        "dop_lighting"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "prior_art"
+      ],
+      "extras": [],
+      "seed": "Pipeline de atmosfera física e lente real: Rayleigh/Mie com Multiple Scattering LUTs (Bruneton/Hillaire), SSGI + GTAO para contato físico e pós-processamento com DoF por Círculo de Confusão (CoC), bloom Karis Average e resposta de película"
+    }
+  ],
+  "seed_bank": [
+    "CLI em Rust para indexar PDFs localmente com busca vetorial e latência sub-10ms",
+    "Otimizar exportação .glb com 52 shape keys faciais para rodar a 60 FPS em GPU de 2GB VRAM",
+    "Sistema de câmera anamórfica com damped springs para transição gameplay→cutscene",
+    "Pipeline de áudio espacial reativo em WebAudio + AudioWorklet sem travar o main thread",
+    "Serviço local Python + SQLite FTS5 para catalogar experimentos de ML com hash SHA256",
+    "Shader de neblina volumétrica heterogênea e God Rays leve para WebGPU/Three.js"
+  ],
+  "models": {
+    "Claude 4 / Sonnet / Opus (XML Estruturado)": {
+      "style": "xml",
+      "directive": "Use delimitação semântica estrita, raciocínio técnico profundo antes da síntese e evite verbosidade cerimonial."
+    },
+    "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)": {
+      "style": "markdown",
+      "directive": "Organize a entrega com hierarquia objetiva, tabelas comparativas concisas e código integral validado."
+    },
+    "GPT / o-Series Reasoning (Objetivo + Restrições)": {
+      "style": "compact_spec",
+      "directive": "Maximize densidade informacional. Omita passos triviais e apresente diretamente especificações e artefatos finais."
+    },
+    "DeepSeek / Local LLM (Direto & Determinístico)": {
+      "style": "brutal_flat",
+      "directive": "Siga o contrato de saída literalmente, sem introduções, avisos ou conclusões redundantes."
+    }
+  },
+  "themes": {
+    "Engenharia de Software & Arquitetura": {
+      "deliverables": "Arquitetura mínima, trade-offs quantificados, árvore de arquivos, código completo executável e comandos de build/teste.",
+      "constraints": "Zero pseudocódigo, zero 'TODO', tratamento real de erros e dependências explicitadas."
+    },
+    "Pesquisa Científica & Estado da Arte": {
+      "deliverables": "Mapeamento de métodos SOTA, limitações metodológicas, formulação matemática exata e protocolo experimental reproduzível.",
+      "constraints": "Diferenciar evidência empírica de hipótese; evitar generalizações sem base."
+    },
+    "Automação, Linux & DevOps": {
+      "deliverables": "Scripts idempotentes, flags exatas de CLI, configurações systemd/Docker, pipeline de validação e rollback.",
+      "constraints": "Compatibilidade POSIX/Linux explícita, segurança por padrão e comandos copiáveis."
+    },
+    "Cibersegurança & Red-Team Defensivo": {
+      "deliverables": "Modelo de ameaças (STRIDE), superfície de ataque, vetores críticos priorizados por impacto e contramedidas concretas.",
+      "constraints": "Foco em hardening, detecção reproduzível e mitigação verificável."
+    },
+    "Produto, UX & Estratégia Técnica": {
+      "deliverables": "Definição cirúrgica de escopo, diferenciais assimétricos, métricas de sucesso (KPIs) e roadmap enxuto de execução.",
+      "constraints": "Eliminar jargão corporativo vazio; priorizar alavancagem técnica e velocidade."
+    }
+  },
+  "quick_presets": {
+    "explorer": {
+      "status": "Modo Explorador carregado: máxima divergência epistemológica e busca SOTA.",
+      "work_mode": "team",
+      "team_mode": "parallel",
+      "implementation_type": "auditoria_parecer",
+      "audit_enabled": false,
+      "knobs": [
+        18,
+        45,
+        80,
+        75
+      ],
+      "agents": [
+        "explorador",
+        "pesquisador",
+        "adversario",
+        "experimentador"
+      ],
+      "phrases": [
+        "prior_art",
+        "first_principles"
+      ],
+      "extras": []
+    },
+    "brutalist": {
+      "status": "Modo Brutalista carregado: foco total em código e parâmetros exatos.",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "implementation_type": "codigo_arquitetura",
+      "audit_enabled": false,
+      "knobs": [
+        90,
+        100,
+        85,
+        90
+      ],
+      "agents": [
+        "arquiteto",
+        "adversario",
+        "integrador"
+      ],
+      "phrases": [
+        "brutalist_core",
+        "prior_art"
+      ],
+      "extras": []
+    },
+    "audit": {
+      "status": "Modo Auditoria Pesada ativado: protocolo adversarial de 5 fases + 5 regras.",
+      "work_mode": "team",
+      "team_mode": "red_team",
+      "implementation_type": "auditoria_parecer",
+      "audit_enabled": true,
+      "audit_depth": "forense",
+      "knobs": [
+        30,
+        80,
+        100,
+        92
+      ],
+      "agents": [
+        "pesquisador",
+        "arquiteto",
+        "adversario",
+        "experimentador"
+      ],
+      "phrases": [
+        "prior_art",
+        "real_assets_lock",
+        "no_hallucination"
+      ],
+      "extras": [
+        "tldr_sequencia"
+      ]
+    },
+    "director": {
+      "status": "Modo Direção AAA carregado: Shot List + Fotografia + Ambiente.",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "implementation_type": "direcao_cinematografia",
+      "audit_enabled": false,
+      "knobs": [
+        60,
+        88,
+        72,
+        85
+      ],
+      "agents": [
+        "diretor_cinema",
+        "dop_lighting",
+        "level_environment"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": []
+    }
+  },
+  "default_presets": [
+    {
+      "name": "Brutalista — Arquitetura & Código",
+      "seed": "Projetar serviço backend de alta vazão com baixa latência e observabilidade mínima",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "implementation_type": "codigo_arquitetura",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        88,
+        100,
+        85,
+        92
+      ],
+      "agents": [
+        "arquiteto",
+        "adversario",
+        "integrador"
+      ],
+      "phrases": [
+        "prior_art",
+        "brutalist_core",
+        "minimal_surface"
+      ],
+      "extras": []
+    },
+    {
+      "name": "Auditoria Pesada — Pipeline 3D",
+      "seed": "Avaliar se vale manter compilador próprio ARKit-52 + Rust UDP ou reutilizar alternativa pronta",
+      "model": "Claude 4 / Sonnet / Opus (XML Estruturado)",
+      "theme": "Pesquisa Científica & Estado da Arte",
+      "implementation_type": "auditoria_parecer",
+      "work_mode": "team",
+      "team_mode": "red_team",
+      "audit_enabled": true,
+      "audit_depth": "forense",
+      "knobs": [
+        25,
+        80,
+        100,
+        92
+      ],
+      "agents": [
+        "pesquisador",
+        "arquiteto",
+        "adversario",
+        "experimentador"
+      ],
+      "phrases": [
+        "prior_art",
+        "real_assets_lock",
+        "no_hallucination"
+      ],
+      "extras": [
+        "tldr_sequencia"
+      ]
+    },
+    {
+      "name": "Direção AAA — Cena de Voo / Caelum",
+      "seed": "Transformar cena de voo WebGL sobre nuvens em quadro cinematográfico a 60 FPS",
+      "model": "Gemini 2.5 / 3 Pro (Markdown + Contexto Amplo)",
+      "theme": "Engenharia de Software & Arquitetura",
+      "implementation_type": "shaders_matematica",
+      "work_mode": "team",
+      "team_mode": "handoff",
+      "audit_enabled": false,
+      "knobs": [
+        82,
+        92,
+        78,
+        90
+      ],
+      "agents": [
+        "graphics_webgl",
+        "dop_lighting",
+        "integrador"
+      ],
+      "phrases": [
+        "brutalist_core"
+      ],
+      "extras": []
+    }
+  ],
+  "$schema": "./registry.schema.json",
+  "schema_version": "1.1.0",
+  "environments": {
+    "linux_x11": {
+      "label": "Linux (X11)",
+      "shell": "bash",
+      "shell_prelude": "set -euo pipefail",
+      "clipboard": "xclip -selection clipboard",
+      "heredoc_syntax": "cat << 'EOF' > <arquivo>",
+      "checksum": "sha256sum",
+      "path_style": "posix",
+      "default_delivery": "py_atomic_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "directive": "Ambiente Linux/X11: use bash com `set -euo pipefail`, caminhos POSIX, `sha256sum` para integridade e `xclip -selection clipboard` apenas quando houver exibição X11."
+    },
+    "linux_wayland": {
+      "label": "Linux (Wayland)",
+      "shell": "bash",
+      "shell_prelude": "set -euo pipefail",
+      "clipboard": "wl-copy",
+      "heredoc_syntax": "cat << 'EOF' > <arquivo>",
+      "checksum": "sha256sum",
+      "path_style": "posix",
+      "default_delivery": "py_atomic_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "directive": "Ambiente Linux/Wayland: use bash com `set -euo pipefail`, caminhos POSIX, `sha256sum` e `wl-copy` (nunca `xclip`)."
+    },
+    "macos_zsh": {
+      "label": "macOS (Zsh / BSD)",
+      "shell": "zsh",
+      "shell_prelude": "set -euo pipefail",
+      "clipboard": "pbcopy",
+      "heredoc_syntax": "cat << 'EOF' > <arquivo>",
+      "checksum": "shasum -a 256",
+      "path_style": "posix",
+      "default_delivery": "py_atomic_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "directive": "Ambiente macOS/Zsh (userland BSD): use `pbcopy`, `shasum -a 256` e evite flags GNU-only; prefira patcher Python atômico ou diff a `sed -i`."
+    },
+    "win_ps1": {
+      "label": "Windows (PowerShell 7+)",
+      "shell": "pwsh",
+      "shell_prelude": "$ErrorActionPreference = 'Stop'",
+      "clipboard": "Set-Clipboard",
+      "heredoc_syntax": "@'\n...\n'@ | Set-Content -Encoding UTF8 <arquivo>",
+      "checksum": "Get-FileHash -Algorithm SHA256",
+      "path_style": "windows",
+      "default_delivery": "ps1_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "ps1_patch"
+      ],
+      "directive": "Ambiente Windows PowerShell 7+: use `$ErrorActionPreference = 'Stop'`, `Set-Clipboard`, `Get-FileHash -Algorithm SHA256` e here-strings `@'...'@`. Nunca use bash, heredoc POSIX, `sed` ou `xclip`."
+    },
+    "wsl2": {
+      "label": "Windows (WSL2 / Bash)",
+      "shell": "bash",
+      "shell_prelude": "set -euo pipefail",
+      "clipboard": "clip.exe",
+      "heredoc_syntax": "cat << 'EOF' > <arquivo>",
+      "checksum": "sha256sum",
+      "path_style": "posix",
+      "default_delivery": "py_atomic_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "directive": "Ambiente WSL2: use bash POSIX (`set -euo pipefail`), `sha256sum`, caminhos no filesystem Linux e `clip.exe` para ponte de clipboard com o host."
+    },
+    "docker_sh": {
+      "label": "Container / CI (POSIX sh)",
+      "shell": "sh",
+      "shell_prelude": "set -eu",
+      "clipboard": "none",
+      "heredoc_syntax": "cat << 'EOF' > <arquivo>",
+      "checksum": "sha256sum",
+      "path_style": "posix",
+      "default_delivery": "py_atomic_patch",
+      "supports_deliveries": [
+        "py_atomic_patch",
+        "git_diff",
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "directive": "Ambiente headless (Container/CI): use POSIX `sh` com `set -eu`, zero comandos de clipboard GUI e artefatos apenas em stdout/arquivos."
+    }
+  },
+  "delivery_modes": {
+    "py_atomic_patch": {
+      "label": "Patcher Python Atômico (.sh/.ps1)",
+      "tier": "A",
+      "requires_backup": true,
+      "hint": "Embuta um bloco Python que valida todas as âncoras (`count == 1`) antes de gravar, usa escrita atômica (`mkstemp` + `fsync` + `os.replace`) e aceita `--dry-run`, `--no-backup` e `--rollback`."
+    },
+    "git_diff": {
+      "label": "Unified Diff (git apply --check)",
+      "tier": "B",
+      "requires_backup": true,
+      "hint": "Entregue unified diff válido e execute `git apply --check` antes de aplicar; nunca invente linhas de contexto."
+    },
+    "heredoc_sh": {
+      "label": "Heredoc cat << 'EOF' (POSIX)",
+      "tier": "C",
+      "requires_backup": true,
+      "hint": "Para arquivos novos ou reescrita integral, use `cat << 'EOF' > tmp && mv tmp destino` com delimitador entre aspas simples para bloquear expansão de `$VAR`."
+    },
+    "ps1_patch": {
+      "label": "Here-string @'...'@ (PowerShell)",
+      "tier": "C",
+      "requires_backup": true,
+      "hint": "Use here-string literal `@'...'@` (aspas simples) gravando em arquivo temporário UTF-8 antes de mover sobre o destino, após backup."
+    },
+    "sed_grep": {
+      "label": "sed/grep com asserção count == 1",
+      "tier": "D",
+      "requires_backup": true,
+      "hint": "Último recurso: valide `test \"$(grep -cF '<âncora>' arq)\" -eq 1` antes, trate diferença GNU vs. BSD `sed` e imprima `diff -u` pós-patch."
+    }
+  },
+  "tech_stack": {
+    "python_pyqt6": {
+      "group": "UI/Render",
+      "label": "Python + PyQt6 / QSS",
+      "lock": "Manter stack Qt6 + QSS; não migrar para Electron, React ou Tkinter.",
+      "default_checks": [
+        "py_compile",
+        "pytest -v"
+      ]
+    },
+    "python_stdlib": {
+      "group": "Linguagem",
+      "label": "Python 3.11+ (stdlib pura)",
+      "lock": "Zero dependências externas novas; usar apenas biblioteca padrão.",
+      "default_checks": [
+        "py_compile"
+      ]
+    },
+    "sqlite_wal_fts": {
+      "group": "Dados",
+      "label": "SQLite (WAL + FTS5)",
+      "lock": "Ativar `journal_mode=WAL`, `busy_timeout`, `foreign_keys=ON` e FTS5 `unicode61 remove_diacritics 2`.",
+      "default_checks": [
+        "PRAGMA integrity_check"
+      ]
+    },
+    "vanilla_js": {
+      "group": "UI/Render",
+      "label": "HTML / CSS / JS Vanilla",
+      "lock": "Zero bundler ou framework SPA; manter módulos ES nativos.",
+      "default_checks": [
+        "node --check"
+      ]
+    },
+    "webgl_glsl": {
+      "group": "UI/Render",
+      "label": "WebGL2 / GLSL",
+      "lock": "Declarar precisão/versão de shader (`#version 300 es`), orçamento de FPS e limpeza de recursos GPU.",
+      "default_checks": [
+        "glslangValidator"
+      ]
+    },
+    "godot_gdscript": {
+      "group": "Engine/Game",
+      "label": "Godot 4 (GDScript tipado)",
+      "lock": "Usar tipagem estática em GDScript e APIs Godot 4; não misturar sintaxe Godot 3.",
+      "default_checks": [
+        "godot --headless --quit"
+      ]
+    },
+    "blender_bpy": {
+      "group": "Engine/Game",
+      "label": "Blender (`bpy` headless)",
+      "lock": "Scripts reproduzíveis em `--background --python` sem depender de seleção manual na viewport.",
+      "default_checks": [
+        "blender --background --python-expr"
+      ]
+    },
+    "rust_cargo": {
+      "group": "Linguagem",
+      "label": "Rust (Cargo)",
+      "lock": "Respeitar `Cargo.toml` existente; evitar `unwrap()` em fluxos de I/O.",
+      "default_checks": [
+        "cargo check",
+        "cargo test"
+      ]
+    },
+    "bash_posix": {
+      "group": "Automação/QA",
+      "label": "Bash / POSIX Shell",
+      "lock": "Usar `set -euo pipefail`, quoting estrito e `mktemp` em escritas.",
+      "default_checks": [
+        "bash -n",
+        "shellcheck"
+      ]
+    },
+    "powershell_7": {
+      "group": "Automação/QA",
+      "label": "PowerShell 7+",
+      "lock": "Usar `$ErrorActionPreference = 'Stop'`, `LiteralPath` e `UTF-8` explícito.",
+      "default_checks": [
+        "pwsh -NoProfile -Command"
+      ]
+    },
+    "pytest_qa": {
+      "group": "Automação/QA",
+      "label": "pytest (Testes locais)",
+      "lock": "Cobrir caminho feliz, bordas, idempotência e detecção de erro com `tmp_path`.",
+      "default_checks": [
+        "pytest -v"
+      ]
+    },
+    "docker_ci": {
+      "group": "Automação/QA",
+      "label": "Docker / CI headless",
+      "lock": "Build determinístico, pin de versão, sem prompts interativos ou GUI.",
+      "default_checks": [
+        "docker build --check"
+      ]
+    }
+  },
+  "conflict_rules": [
+    {
+      "id": "win_posix_delivery",
+      "when_env": [
+        "win_ps1"
+      ],
+      "when_delivery": [
+        "heredoc_sh",
+        "sed_grep"
+      ],
+      "severity": "BLOCK",
+      "fix_delivery": "ps1_patch",
+      "msg": "Entrega POSIX (`heredoc_sh`/`sed_grep`) incompatível com Windows PowerShell nativo."
+    },
+    {
+      "id": "posix_ps1_delivery",
+      "when_env": [
+        "linux_x11",
+        "linux_wayland",
+        "macos_zsh",
+        "wsl2",
+        "docker_sh"
+      ],
+      "when_delivery": [
+        "ps1_patch"
+      ],
+      "severity": "BLOCK",
+      "fix_delivery": "heredoc_sh",
+      "msg": "Here-string PowerShell (`ps1_patch`) incompatível com shell POSIX."
+    },
+    {
+      "id": "macos_gnu_sed",
+      "when_env": [
+        "macos_zsh"
+      ],
+      "when_delivery": [
+        "sed_grep"
+      ],
+      "severity": "WARN",
+      "fix_delivery": "py_atomic_patch",
+      "msg": "BSD `sed` no macOS diverge do GNU `sed` (`sed -i ''`). Prefira `py_atomic_patch`."
+    },
+    {
+      "id": "wayland_xclip",
+      "when_env": [
+        "linux_wayland"
+      ],
+      "when_text_regex": "\\bxclip\\b",
+      "severity": "BLOCK",
+      "fix_replace": [
+        "\\bxclip\\b",
+        "wl-copy"
+      ],
+      "msg": "`xclip` não é confiável em Wayland puro. Substitua por `wl-copy`."
+    },
+    {
+      "id": "win_xclip",
+      "when_env": [
+        "win_ps1"
+      ],
+      "when_text_regex": "\\bxclip\\b",
+      "severity": "BLOCK",
+      "fix_replace": [
+        "\\bxclip\\b",
+        "Set-Clipboard"
+      ],
+      "msg": "`xclip` não existe no Windows PowerShell nativo. Use `Set-Clipboard`."
+    },
+    {
+      "id": "macos_xclip",
+      "when_env": [
+        "macos_zsh"
+      ],
+      "when_text_regex": "\\bxclip\\b",
+      "severity": "BLOCK",
+      "fix_replace": [
+        "\\bxclip\\b",
+        "pbcopy"
+      ],
+      "msg": "`xclip` não é padrão no macOS. Use `pbcopy`."
+    },
+    {
+      "id": "docker_gui_clipboard",
+      "when_env": [
+        "docker_sh"
+      ],
+      "when_text_regex": "\\b(xclip|wl-copy|pbcopy)\\b",
+      "severity": "WARN",
+      "msg": "Ambiente headless (container/CI) normalmente não possui clipboard GUI."
+    },
+    {
+      "id": "win_bash_tech",
+      "when_env": [
+        "win_ps1"
+      ],
+      "when_tech": [
+        "bash_posix"
+      ],
+      "severity": "WARN",
+      "msg": "`bash_posix` selecionado com alvo `win_ps1`; confirme se o ambiente correto não é `wsl2`."
+    },
+    {
+      "id": "posix_ps_tech",
+      "when_env": [
+        "linux_x11",
+        "linux_wayland",
+        "macos_zsh"
+      ],
+      "when_tech": [
+        "powershell_7"
+      ],
+      "severity": "WARN",
+      "msg": "`powershell_7` selecionado em ambiente POSIX; confirme instalação de `pwsh`."
+    }
+  ]
+}

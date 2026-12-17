@@ -1,0 +1,7 @@
+/* Cyber Glass — skin padrão v0.6 */
+QWidget#launcherShell, QWidget#launcherPage { background-color: #0F172A; color: #F1F5F9; }
+QFrame#modeCard, QFrame#skinBar { background-color: #162033; border: 1px solid #334155; border-radius: 10px; }
+QFrame#modeCard[selected="true"] { border: 2px solid #38BDF8; background-color: #1A2842; }
+QPushButton#launchPrimaryBtn { background-color: #38BDF8; color: #08121E; font-weight: 700; border-radius: 8px; padding: 10px 18px; }
+QPushButton#launchPrimaryBtn:hover { background-color: #7DD3FC; }
+QLabel#launcherMuted { color: #94A3B8; }

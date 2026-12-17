@@ -1,0 +1,2 @@
+src/synth_prompt/data/registry.schema.json
+tests/test_schema_additive.py
