@@ -43,7 +43,7 @@ from synth_prompt.ui.skin_manager import (
     resolve_icons_dir,
 )
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 
 BLUE_TRANSLUCENT_LAUNCHER_QSS = """
 /* === PAINEL TRANSLÚCIDO AZUL — MENU TAXONÔMICO (v1.0.0) === */
@@ -315,7 +315,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             title = QLabel(f"🧬 SYNTH-PROMPT v{APP_VERSION} — ARTICULADOR DE PROMPTS (TAXONOMIA MODULAR)")
             title.setObjectName("launcherTitle")
             sub = QLabel(
-                "Escolha o Reino do Saber → Família Modular (.zip) → Arquétipo → Espécie. "
+                "Expanda os ramos filogenéticos (Reino › Filo › Ordem › Família › Arquétipo › Espécie). "
                 "Carregue somente os módulos necessários para sua tarefa."
             )
             sub.setObjectName("launcherMuted")
@@ -411,48 +411,43 @@ def launch_app(argv: list[str] | None = None) -> None:
             ph.addWidget(btn_proj_recent)
             vbox.addWidget(proj_glass)
 
-            # --- Corpo Central Translúcido: 4 Colunas Taxonômicas ---
+            # --- Corpo Central Translúcido: Árvore Filogenética + Ficha em Altura Total ---
+            from PyQt6.QtWidgets import QSplitter
+            from synth_prompt.ui.phylogenetic_tree import PhylogeneticTreeWidget
+
             mid_glass = QFrame()
             mid_glass.setObjectName("blueGlassPanel")
-            mg = QGridLayout(mid_glass)
-            mg.setContentsMargins(14, 12, 14, 12)
-            mg.setSpacing(10)
+            ml = QHBoxLayout(mid_glass)
+            ml.setContentsMargins(12, 10, 12, 10)
+            ml.setSpacing(10)
 
-            self.list_kingdoms = self._make_tax_col(mg, 0, "1. 🌍 REINO (Área do Saber)")
-            self.list_kingdoms.currentItemChanged.connect(self._on_kingdom_selected)
+            tax_split = QSplitter(Qt.Orientation.Horizontal)
+            tax_split.setChildrenCollapsible(False)
 
-            self.list_families = self._make_tax_col(mg, 1, "2. 🧬 FAMÍLIA (Módulo .ZIP)")
-            self.list_families.currentItemChanged.connect(self._on_family_selected)
-
-            self.list_archetypes = self._make_tax_col(mg, 2, "3. 🎭 ARQUÉTIPO (Gênero)")
-            self.list_archetypes.currentItemChanged.connect(self._on_archetype_selected)
-
-            # Coluna 4: Espécies + Ficha Taxonômica
-            col4 = QWidget()
-            c4v = QVBoxLayout(col4)
-            c4v.setContentsMargins(0, 0, 0, 0)
-            c4v.setSpacing(6)
-            lbl4 = QLabel("4. 🔬 ESPÉCIE / TÁXON & FICHA")
-            lbl4.setObjectName("launcherAccent")
-            c4v.addWidget(lbl4)
-
-            self.list_species = QListWidget()
-            self.list_species.setObjectName("taxList")
-            self.list_species.setAlternatingRowColors(True)
-            self.list_species.setMaximumHeight(165)
-            self.list_species.currentItemChanged.connect(self._on_species_selected)
-            self.list_species.itemDoubleClicked.connect(lambda _it: self._launch_selected_taxon())
-            c4v.addWidget(self.list_species)
+            self.phylo_tree = PhylogeneticTreeWidget(show_search=False)
+            self.phylo_tree.taxonSelected.connect(self._on_tree_taxon_selected)
+            self.phylo_tree.branchSelected.connect(self._on_tree_branch_selected)
+            self.phylo_tree.familySelected.connect(self._on_tree_family_selected)
+            self.phylo_tree.taxonActivated.connect(lambda _spec: self._launch_selected_taxon())
+            tax_split.addWidget(self.phylo_tree)
 
             self.taxon_card = QFrame()
             self.taxon_card.setObjectName("blueGlassCard")
             tcv = QVBoxLayout(self.taxon_card)
-            tcv.setContentsMargins(12, 10, 12, 10)
-            tcv.setSpacing(6)
+            tcv.setContentsMargins(14, 12, 14, 12)
+            tcv.setSpacing(7)
+
+            card_hdr = QLabel("🔬 FICHA TAXONÔMICA")
+            card_hdr.setObjectName("launcherAccent")
+            self.card_lineage = QLabel("")
+            self.card_lineage.setObjectName("launcherMuted")
+            self.card_lineage.setWordWrap(True)
             self.card_title = QLabel("")
-            self.card_title.setStyleSheet("font-size: 15px; font-weight: 900;")
+            self.card_title.setStyleSheet("font-size: 16px; font-weight: 900;")
+            self.card_title.setWordWrap(True)
             self.card_binomial = QLabel("")
             self.card_binomial.setObjectName("launcherAccent")
+            self.card_binomial.setWordWrap(True)
             self.card_tagline = QLabel("")
             self.card_tagline.setWordWrap(True)
             self.card_modules = QLabel("")
@@ -461,19 +456,21 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.card_knobs = QLabel("")
             self.card_knobs.setWordWrap(True)
             self.card_knobs.setObjectName("launcherMuted")
+
+            tcv.addWidget(card_hdr)
+            tcv.addWidget(self.card_lineage)
             tcv.addWidget(self.card_title)
             tcv.addWidget(self.card_binomial)
             tcv.addWidget(self.card_tagline)
             tcv.addWidget(self.card_modules)
             tcv.addWidget(self.card_knobs)
             tcv.addStretch()
-            c4v.addWidget(self.taxon_card, 1)
+            tax_split.addWidget(self.taxon_card)
+            tax_split.setStretchFactor(0, 6)
+            tax_split.setStretchFactor(1, 4)
+            tax_split.setSizes([620, 420])
 
-            mg.addWidget(col4, 0, 3)
-            mg.setColumnStretch(0, 2)
-            mg.setColumnStretch(1, 2)
-            mg.setColumnStretch(2, 2)
-            mg.setColumnStretch(3, 3)
+            ml.addWidget(tax_split, 1)
             vbox.addWidget(mid_glass, 1)
 
             # --- Barra Inferior: Gerenciador .ZIP (Carregar/Descarregar/Importar/Exportar) + Iniciar ---
@@ -500,9 +497,14 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.btn_articulate.setMinimumHeight(46)
             self.btn_articulate.clicked.connect(self._launch_selected_taxon)
 
+            btn_inquisitor = QPushButton("⚖️ Inquisidor")
+            btn_inquisitor.setToolTip("Abrir O Grande Inquisidor (Auditoria Zero-Trust) diretamente")
+            btn_inquisitor.clicked.connect(self._open_inquisitor_direct)
+
             bh.addWidget(self.btn_toggle_family)
             bh.addWidget(btn_import_zip)
             bh.addWidget(btn_export_zip)
+            bh.addWidget(btn_inquisitor)
             bh.addWidget(self.zip_status_lbl, 1)
             bh.addWidget(self.btn_articulate)
             vbox.addWidget(bot_glass)
@@ -525,101 +527,83 @@ def launch_app(argv: list[str] | None = None) -> None:
             return lw
 
         # --- Navegação da Árvore Taxonômica ---
-        def _populate_taxonomy_tree(self, select_taxon_id: str | None = None) -> None:
-            target = self.registry.get(select_taxon_id) if select_taxon_id else None
-            self.list_kingdoms.blockSignals(True)
-            self.list_kingdoms.clear()
-            for k in self.registry.kingdoms():
-                self.list_kingdoms.addItem(k)
-            self.list_kingdoms.blockSignals(False)
-
-            row_k = 0
-            if target is not None:
-                for i in range(self.list_kingdoms.count()):
-                    if self.list_kingdoms.item(i).text() == target.kingdom:
-                        row_k = i
-                        break
-            if self.list_kingdoms.count() > 0:
-                self.list_kingdoms.setCurrentRow(row_k)
-                self._on_kingdom_selected(self.list_kingdoms.currentItem(), None, target_taxon=target)
-
-        def _on_kingdom_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
-            if cur is None:
+        def _populate_taxonomy_tree(
+            self,
+            select_taxon_id: str | None = None,
+            *,
+            preserve_expanded: bool = False,
+        ) -> None:
+            taxa = list(self.registry.all_taxa())
+            self.phylo_tree.populate_records(
+                taxa,
+                is_family_loaded=self.registry.is_family_loaded,
+                expand_depth=-1,
+                preserve_expanded=preserve_expanded,
+            )
+            if getattr(self, "_skin_tokens", None):
+                self.phylo_tree.apply_skin_tokens(self._skin_tokens)
+            if select_taxon_id and self.phylo_tree.select_taxon_by_id(
+                select_taxon_id,
+                expand_ancestors=not preserve_expanded,
+            ):
                 return
-            kingdom = cur.text()
-            self.list_families.blockSignals(True)
-            self.list_families.clear()
-            fams = self.registry.families_in_kingdom(kingdom)
-            row_f = 0
-            for idx, (fid, fname, loaded, cnt, src_zip) in enumerate(fams):
-                badge = "●" if loaded else "○ OFF"
-                src_tag = f" [{src_zip}]" if src_zip != "builtin" else ""
-                it = QListWidgetItem(f"{badge} {fname} ({cnt}){src_tag}")
-                it.setData(Qt.ItemDataRole.UserRole, fid)
-                self.list_families.addItem(it)
-                if target_taxon is not None and fid == target_taxon.family_id:
-                    row_f = idx
-            self.list_families.blockSignals(False)
-            if self.list_families.count() > 0:
-                self.list_families.setCurrentRow(row_f)
-                self._on_family_selected(self.list_families.currentItem(), None, target_taxon=target_taxon)
+            if taxa:
+                self._on_tree_taxon_selected(taxa[0])
 
-        def _on_family_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
-            if cur is None:
+        def _on_tree_family_selected(self, fid: str) -> None:
+            if not fid:
                 return
-            fid = str(cur.data(Qt.ItemDataRole.UserRole))
             self._selected_family_id = fid
             loaded = self.registry.is_family_loaded(fid)
             self.btn_toggle_family.setText("🔌 Descarregar Família" if loaded else "⚡ Carregar Família")
 
-            self.list_archetypes.blockSignals(True)
-            self.list_archetypes.clear()
-            archs = self.registry.archetypes_in_family(fid)
-            row_a = 0
-            for idx, arch in enumerate(archs):
-                specs = self.registry.species_in_archetype(fid, arch)
-                icon = specs[0].icon if specs else "🧬"
-                it = QListWidgetItem(f"{icon} {arch}")
-                it.setData(Qt.ItemDataRole.UserRole, arch)
-                self.list_archetypes.addItem(it)
-                if target_taxon is not None and arch == target_taxon.archetype:
-                    row_a = idx
-            self.list_archetypes.blockSignals(False)
-            if self.list_archetypes.count() > 0:
-                self.list_archetypes.setCurrentRow(row_a)
-                self._on_archetype_selected(self.list_archetypes.currentItem(), None, target_taxon=target_taxon)
+        def _on_tree_branch_selected(self, info: dict) -> None:
+            rank = str(info.get("rank") or "CLADO")
+            full_name = str(info.get("full_name") or "")
+            hint = str(info.get("hint") or "")
+            lineage = str(info.get("lineage") or "")
+            count = int(info.get("leaf_count") or 0)
+            src_zip = str(info.get("src_zip") or "")
+            rep = info.get("first_taxon")
+            if rep is not None:
+                self._preview_taxon = rep
+            loaded = bool(info.get("loaded", True))
 
-        def _on_archetype_selected(self, cur, _prev, target_taxon: TaxonSpec | None = None) -> None:
-            if cur is None:
-                return
-            arch = str(cur.data(Qt.ItemDataRole.UserRole))
-            specs = self.registry.species_in_archetype(self._selected_family_id, arch)
-            self.list_species.blockSignals(True)
-            self.list_species.clear()
-            row_s = 0
-            for idx, sp in enumerate(specs):
-                it = QListWidgetItem(f"{sp.icon} {sp.species_name}")
-                it.setData(Qt.ItemDataRole.UserRole, sp.id)
-                self.list_species.addItem(it)
-                if target_taxon is not None and sp.id == target_taxon.id:
-                    row_s = idx
-            self.list_species.blockSignals(False)
-            if self.list_species.count() > 0:
-                self.list_species.setCurrentRow(row_s)
-                self._on_species_selected(self.list_species.currentItem(), None)
+            self.card_lineage.setText(lineage)
+            self.card_title.setText(f"🌿 {rank}: {full_name}")
+            c_col = str(self._skin_tokens.get("accent", "#38BDF8"))
+            self.card_title.setStyleSheet(f"font-size: 16px; font-weight: 900; color: {c_col};")
+            self.card_binomial.setText(hint or f"{count} táxon(s) neste ramo")
+            if rank == "FAMÍLIA":
+                state_txt = "● CARREGADA" if loaded else "○ DESCARREGADA"
+                self.card_tagline.setText(f"Status do módulo: {state_txt}  |  Origem: {src_zip or 'builtin'}  |  Táxons: {count}")
+            else:
+                self.card_tagline.setText(
+                    f"Contém {count} táxon(s). Clique novamente para abrir ou recolher os ramos."
+                )
+            if rep is not None:
+                self.card_modules.setText(f"Táxon de referência: {rep.icon} {rep.archetype} — {rep.species_name}")
+                self.card_knobs.setText(f"Dica: dê duplo clique em uma espécie para iniciar direto.")
+                rep_loaded = self.registry.is_family_loaded(rep.family_id)
+                self.btn_articulate.setEnabled(rep_loaded)
+                self.btn_articulate.setText(
+                    f"▶ ARTICULAR: {rep.archetype.upper()}"
+                    if rep_loaded
+                    else "○ FAMÍLIA DESCARREGADA — CLIQUE EM 'CARREGAR FAMÍLIA'"
+                )
 
-        def _on_species_selected(self, cur, _prev) -> None:
-            if cur is None:
-                return
-            tid = str(cur.data(Qt.ItemDataRole.UserRole))
-            spec = self.registry.get(tid)
+        def _on_tree_taxon_selected(self, spec: TaxonSpec) -> None:
             if spec is None:
                 return
             self._preview_taxon = spec
+            self._selected_family_id = spec.family_id
             loaded = self.registry.is_family_loaded(spec.family_id)
+            self.btn_toggle_family.setText("🔌 Descarregar Família" if loaded else "⚡ Carregar Família")
+
+            self.card_lineage.setText(spec.taxonomy_path())
             self.card_title.setText(f"{spec.icon} {spec.archetype} — {spec.species_name}")
             c_col = self._skin_tokens.get("accent", spec.accent_color) if self._skin_tokens.get("is_light") else spec.accent_color
-            self.card_title.setStyleSheet(f"font-size: 15px; font-weight: 900; color: {c_col};")
+            self.card_title.setStyleSheet(f"font-size: 16px; font-weight: 900; color: {c_col};")
             self.card_binomial.setText(f"{spec.binomial}  ·  {spec.order}")
             self.card_tagline.setText(spec.tagline)
             self.card_modules.setText(
@@ -635,25 +619,47 @@ def launch_app(argv: list[str] | None = None) -> None:
                 else "○ FAMÍLIA DESCARREGADA — CLIQUE EM 'CARREGAR FAMÍLIA'"
             )
 
+        def _open_inquisitor_direct(self) -> None:
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout
+            if getattr(self, "_standalone_inquisitor_dlg", None) is None:
+                from synth_prompt.ui.inquisitor_tab import InquisitorTab
+                dlg = QDialog(self)
+                dlg.setWindowTitle(f"⚖️ O Grande Inquisidor — SYNTH-PROMPT v{APP_VERSION}")
+                dlg.resize(1120, 740)
+                lay = QVBoxLayout(dlg)
+                lay.setContentsMargins(6, 6, 6, 6)
+                tab = InquisitorTab(
+                    lua_bridge=getattr(self, "_lua_bridge", None),
+                    on_inject_prompt=self._inject_inquisitor_report,
+                    get_stage_prompt=self._get_stage_prompt_text,
+                    parent=dlg,
+                )
+                lay.addWidget(tab)
+                self._standalone_inquisitor_dlg = dlg
+                self._standalone_inquisitor_tab = tab
+            if getattr(self, "_skin_tokens", None) and getattr(self, "_standalone_inquisitor_tab", None) is not None:
+                self._standalone_inquisitor_tab.apply_skin_tokens(self._skin_tokens)
+            dlg = self._standalone_inquisitor_dlg
+            dlg.show()
+            dlg.raise_()
+            dlg.activateWindow()
+
         def _on_tax_search(self, text: str) -> None:
-            needle = text.strip().lower()
-            if not needle:
-                return
-            for sp in self.registry.all_taxa():
-                hay = f"{sp.kingdom} {sp.family_name} {sp.archetype} {sp.species_name} {sp.binomial} {sp.tagline}".lower()
-                if needle in hay:
-                    self._populate_taxonomy_tree(select_taxon_id=sp.id)
-                    break
+            if hasattr(self, "phylo_tree"):
+                self.phylo_tree.set_filter(text, auto_select_first=bool(text.strip()))
 
         # --- Módulos .ZIP (Carregar / Descarregar / Importar / Exportar) ---
         def _toggle_selected_family_loaded(self) -> None:
             fid = self._selected_family_id
+            if not fid:
+                return
             new_state = not self.registry.is_family_loaded(fid)
             self.registry.set_family_loaded(fid, new_state)
             self.zip_status_lbl.setText(
                 f"✓ Família '{fid}' {'CARREGADA' if new_state else 'DESCARREGADA'}."
             )
-            self._populate_taxonomy_tree(select_taxon_id=self._preview_taxon.id)
+            tid = self._preview_taxon.id if getattr(self, "_preview_taxon", None) is not None else None
+            self._populate_taxonomy_tree(select_taxon_id=tid, preserve_expanded=True)
 
         def _export_zip_dialog(self) -> None:
             fid = self._selected_family_id
@@ -679,9 +685,12 @@ def launch_app(argv: list[str] | None = None) -> None:
                 QMessageBox.warning(self, "Erro ao importar .zip", str(exc))
 
         def _launch_selected_taxon(self) -> None:
-            if not self.registry.is_family_loaded(self._preview_taxon.family_id):
-                self.registry.set_family_loaded(self._preview_taxon.family_id, True)
-            self._enter_studio_with_taxon(self._preview_taxon)
+            spec = getattr(self, "_preview_taxon", None)
+            if spec is None:
+                return
+            if not self.registry.is_family_loaded(spec.family_id):
+                self.registry.set_family_loaded(spec.family_id, True)
+            self._enter_studio_with_taxon(spec)
 
         # ====================================================================
         # BARRA SUPERIOR & DOCK INFERIOR DO STUDIO MODULAR
@@ -1879,6 +1888,10 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self._game_deck.apply_skin_tokens(tokens)
             if hasattr(self, "_inquisitor_tab"):
                 self._inquisitor_tab.apply_skin_tokens(tokens)
+            if hasattr(self, "phylo_tree"):
+                self.phylo_tree.apply_skin_tokens(tokens)
+            if hasattr(self, "_standalone_inquisitor_tab") and self._standalone_inquisitor_tab is not None:
+                self._standalone_inquisitor_tab.apply_skin_tokens(tokens)
             if hasattr(self, "_motor_home_tab"):
                 self._motor_home_tab.apply_skin_tokens(tokens, skin_id)
                 self._refresh_motor_home()
