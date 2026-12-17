@@ -1,0 +1,144 @@
+{
+  "$description": "SYNTH-PROMPT DTCG 2025.10 skin — Nocturne Calm (Foco Profundo)",
+  "meta": {
+    "id": "nocturne_calm",
+    "cognitiveMode": "calm_deep_focus",
+    "polarity": "dark"
+  },
+  "color": {
+    "bgDeep": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.17,
+          0.025,
+          255.0
+        ],
+        "hex": "#08101A"
+      }
+    },
+    "bgPanel": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0745,
+          0.1059,
+          0.1451
+        ],
+        "hex": "#131B25"
+      }
+    },
+    "surface": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1176,
+          0.149,
+          0.1882
+        ],
+        "hex": "#1E2630"
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2039,
+          0.2353,
+          0.2745
+        ],
+        "hex": "#343C46"
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8549,
+          0.8706,
+          0.8941
+        ],
+        "hex": "#DADEE4"
+      }
+    },
+    "muted": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6,
+          0.6235,
+          0.6549
+        ],
+        "hex": "#999FA7"
+      }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.76,
+          0.115,
+          215.0
+        ],
+        "hex": "#44C3DF"
+      }
+    },
+    "good": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.74,
+          0.125,
+          155.0
+        ],
+        "hex": "#62C288"
+      }
+    },
+    "warn": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.8,
+          0.125,
+          85.0
+        ],
+        "hex": "#E3B756"
+      }
+    },
+    "danger": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.68,
+          0.165,
+          22.0
+        ],
+        "hex": "#ED6869"
+      }
+    }
+  },
+  "dimension": {
+    "radius": {
+      "$type": "dimension",
+      "$value": "6px"
+    },
+    "padV": {
+      "$type": "dimension",
+      "$value": "5px"
+    },
+    "padH": {
+      "$type": "dimension",
+      "$value": "9px"
+    }
+  }
+}

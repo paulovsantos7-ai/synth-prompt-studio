@@ -907,6 +907,8 @@ class TaxonRegistry:
         self.reload_all()
 
     def reload_all(self) -> None:
+        from synth_prompt.core.custom_personas import get_all_taxa
+
         self._taxa = {t.id: t for t in BUILTIN_TAXA}
         MODULES_DIR.mkdir(parents=True, exist_ok=True)
         for zpath in sorted(MODULES_DIR.glob("*.zip")):
@@ -915,6 +917,8 @@ class TaxonRegistry:
                     self._taxa[spec.id] = spec
             except Exception:
                 continue
+
+        self._taxa = {t.id: t for t in get_all_taxa(list(self._taxa.values()))}
 
     def _read_zip_taxa(self, zip_path: Path) -> list[TaxonSpec]:
         out: list[TaxonSpec] = []

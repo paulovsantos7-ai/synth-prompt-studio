@@ -14,17 +14,7 @@ echo ">>> 1/3 Gerando ícones PNG/ICO/SVG (stdlib, zero PIL)..."
 "$PYTHON_BIN" src/synth_prompt/system/icon_gen.py assets/icons
 
 echo ">>> 2/3 Empacotando --onedir com PyInstaller..."
-"$PYINSTALLER_BIN" \
-  --noconfirm --clean --windowed --onedir \
-  --name synth-prompt \
-  --icon assets/icons/synth-prompt.ico \
-  --add-data "src/synth_prompt/data:synth_prompt/data" \
-  --add-data "src/synth_prompt/ui/styles.qss:synth_prompt/ui" \
-  --add-data "src/synth_prompt/ui/skins:synth_prompt/ui/skins" \
-  --add-data "assets/icons:assets/icons" \
-  --hidden-import PyQt6.sip \
-  --hidden-import synth_prompt.ui.launcher \
-  src/synth_prompt/__main__.py
+"$PYINSTALLER_BIN" --noconfirm --clean synth-prompt.spec
 
 echo ">>> 3/3 Registrando .desktop limpo no Linux Mint / Cinnamon..."
 mkdir -p "$HOME/.local/share/applications"

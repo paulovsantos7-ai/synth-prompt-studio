@@ -39,7 +39,7 @@ MAX_ZIP_UNCOMPRESSED = 32 * 1024 * 1024
 
 SKIP_DIRS = {
     ".venv", "venv", "env", ".git", "__pycache__", "build", "dist",
-    ".patch_backups", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    ".patch_backups", ".backups", ".pytest_cache", ".mypy_cache", ".ruff_cache",
     "node_modules", ".idea", ".vscode",
 }
 
@@ -917,7 +917,7 @@ class InquisitorEngine:
 
         # 4. Arquivos duplicados (mesmo conteúdo SHA-256) dentro de src/
         for digest, paths in self._hash_groups.items():
-            src_dups = [p for p in paths if p.startswith("src/")]
+            src_dups = [p for p in paths if p.startswith("src/") and not p.endswith("/__init__.py")]
             if len(src_dups) > 1:
                 self.add_finding(
                     rule_id="CON-DUP-SHA", pillar="CON", severity="LOW",

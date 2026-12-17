@@ -6,6 +6,7 @@ from collections.abc import Callable
 def copy_text(text: str, qt_fallback: Callable[[str], None] | None = None) -> str:
     if qt_fallback is not None:
         qt_fallback(text)
+        return "QT-CLIPBOARD"
 
     backends = (
         ("XCLIP", ["xclip", "-selection", "clipboard"]),
@@ -27,4 +28,4 @@ def copy_text(text: str, qt_fallback: Callable[[str], None] | None = None) -> st
                 return name
             except Exception:
                 continue
-    return "QT-CLIPBOARD"
+    raise RuntimeError("Nenhum backend de clipboard disponível")

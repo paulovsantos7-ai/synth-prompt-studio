@@ -344,6 +344,7 @@ class SynthPromptWindow(QWidget):
         btn_clear_seed.clicked.connect(self.seed_input.clear)
 
         self.impl_combo = QComboBox()
+        self.impl_combo.addItem("Automático (persona)", "__persona__")
         for key, meta in self.registry.get("implementation_types", {}).items():
             self.impl_combo.addItem(meta.get("label", key), key)
         self.impl_combo.setMinimumWidth(195)
@@ -356,6 +357,7 @@ class SynthPromptWindow(QWidget):
         self.model_combo.currentIndexChanged.connect(self._on_control_changed)
 
         self.theme_combo = QComboBox()
+        self.theme_combo.addItem("Automático (persona)")
         self.theme_combo.addItems(list(self.registry.get("themes", {}).keys()))
         self.theme_combo.setMinimumWidth(200)
         self.theme_combo.currentIndexChanged.connect(self._on_control_changed)
@@ -1352,6 +1354,7 @@ class SynthPromptWindow(QWidget):
             audit_rules=active_rules,
             audit_depth=self.audit_depth_combo.currentData() or "padrao",
             extra_blocks=active_extras,
+            persona_knobs=getattr(self, "_persona_knobs", ()),
         )
 
     def recompile_prompt(self, auto_copy: bool = False) -> None:
@@ -1371,6 +1374,7 @@ class SynthPromptWindow(QWidget):
         self.btn_copy.setText(COPY_BTN_LABEL)
 
     def copy_prompt(self) -> None:
+        self.recompile_prompt(auto_copy=False)
         backend = copy_text(self.output_edit.toPlainText(), qt_fallback=self._set_qt_clipboard)
         if not self.seed_input.text().strip():
             self.btn_copy.setText(f"⚠ COPIADO (SEED VAZIA) VIA {backend}")

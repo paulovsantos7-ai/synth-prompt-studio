@@ -13,3 +13,10 @@ apply_patch_*.py
 *.db
 *.db-wal
 *.db-shm
+
+.backups/
+.env
+.env.*
+!.env.example
+*.pem
+*.key

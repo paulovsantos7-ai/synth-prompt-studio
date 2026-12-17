@@ -175,7 +175,7 @@ def test_storage_atomic_roundtrip_legacy_and_corrupted(tmp_path: Path):
     assert load_presets(path=lib_path, defaults=sample) == sample
 
 
-def test_clipboard_prefers_xclip(monkeypatch):
+def test_clipboard_prefers_qt(monkeypatch):
     seen = {}
     monkeypatch.setattr(
         clipboard.shutil, "which", lambda cmd: "/usr/bin/xclip" if cmd == "xclip" else None
@@ -188,7 +188,85 @@ def test_clipboard_prefers_xclip(monkeypatch):
     monkeypatch.setattr(clipboard.subprocess, "run", fake_run)
     fallback_called = []
     backend = clipboard.copy_text("prompt-x", qt_fallback=fallback_called.append)
-    assert backend == "XCLIP"
+    assert backend == "QT-CLIPBOARD"
     assert fallback_called == ["prompt-x"]
+    assert not seen
+    assert clipboard.copy_text("prompt-x") == "XCLIP"
     assert seen["cmd"] == ["xclip", "-selection", "clipboard"]
     assert seen["input"] == b"prompt-x"
+
+
+def test_persona_calibration_overrides_legacy():
+    from synth_prompt.core.engine import _calibration_rules
+    cfg = PromptConfig(seed='test', explore_exploit=65, brutalism=85, rigor=75, density=80,
+                       agent_ids=(), phrase_ids=(), style='xml',
+                       persona_knobs=(('rigor', 95), ('densidade', 65)))
+    output = compile_prompt(cfg)
+    assert 'RIGOR CRÍTICO ELEVADO (95%)' in output
+    assert 'DENSIDADE MODULAR (65%)' in output
+    assert 'concentre 65%' in _calibration_rules(65, 85, 95, 65)[0]
+
+
+def test_persona_automatic_contract_is_not_software_default():
+    from synth_prompt.core.engine import PromptConfig, compile_prompt
+    from dataclasses import replace
+    base = PromptConfig(seed='Componha uma sinfonia.', explore_exploit=50,
+                        brutalism=50, rigor=50, density=50, agent_ids=(), phrase_ids=(),
+                        theme_name='Automático (persona)', implementation_type='__persona__',
+                        work_mode='solo', persona_knobs=(('rigor', 30), ('densidade', 40)))
+    for style in ('markdown', 'xml'):
+        a = compile_prompt(replace(base, style=style))
+        b = compile_prompt(replace(base, style=style, seed='Analise evidências.',
+                                   persona_knobs=(('rigor', 90), ('densidade', 65))))
+        assert 'Componha uma sinfonia.' in a and 'Analise evidências.' in b
+        assert 'contratos de API' not in a and 'Engenheiro Sênior Único' not in a
+        assert '30%' in a and '40%' in a and '90%' in b and '65%' in b
+
+
+def test_semantic_operators_all_renderers():
+    from dataclasses import replace
+    from xml.etree import ElementTree as ET
+    axes = ('rigor', 'listas', 'densidade', 'critica', 'pragmatismo',
+            'criatividade', 'seguranca', 'profundidade')
+    cfg = PromptConfig(seed='Extraia texto de uma imagem.', explore_exploit=65,
+                       brutalism=85, rigor=75, density=80, agent_ids=(), phrase_ids=(),
+                       theme_name='Automático (persona)', implementation_type='__persona__',
+                       work_mode='solo', persona_knobs=tuple((k, 95) for k in axes))
+    for style in ('xml', 'markdown', 'brutal_flat', 'compact_spec'):
+        high = compile_prompt(replace(cfg, style=style))
+        low = compile_prompt(replace(cfg, style=style, persona_knobs=tuple((k, 5) for k in axes)))
+        assert 'falsos positivos' in high and 'falsos positivos' not in low
+        assert 'código apenas se solicitado' in high
+        assert all(k in high for k in axes if k not in ('rigor', 'densidade'))
+        if style == 'xml':
+            assert len(ET.fromstring(high).findall('./calibration/operator')) == 6
+
+
+def test_semantic_resolver_precedence_and_specialization():
+    from dataclasses import replace
+    from xml.etree import ElementTree as ET
+    from synth_prompt.core.engine import resolve_persona
+    cfg = PromptConfig(seed='[ARQUÉTIPO: O ANALISTA | TÁXON: Analysta evidens] Analise. | KNOBS[RIGOR=90%] | CONTEXTO CLIPBOARD: preserve',
+                       explore_exploit=65, brutalism=85, rigor=75, density=80,
+                       agent_ids=(), phrase_ids=(), theme_name='Automático (persona)',
+                       implementation_type='__persona__', work_mode='solo',
+                       persona_knobs=(('rigor', 90), ('densidade', 65), ('critica', 90)))
+    ir = resolve_persona(cfg, cfg.seed)
+    assert ir.taxon == 'Analysta evidens'
+    assert 'KNOBS[' not in ir.objective and 'CONTEXTO CLIPBOARD: preserve' in ir.objective
+    for style in ('xml', 'markdown', 'brutal_flat', 'compact_spec'):
+        out = compile_prompt(replace(cfg, style=style))
+        assert 'KNOBS[' not in out and 'vieses de confirmação' in out
+        assert 'Veredito na primeira linha' in out and 'prevalecem' in out
+        assert 'Corte 100%' not in out
+        if style == 'xml':
+            ET.fromstring(out)
+        if style == 'compact_spec':
+            assert 'rigor: 90%' in out and 'density: 65%' in out
+    low = compile_prompt(replace(cfg, persona_knobs=(('critica', 0),)))
+    assert 'vieses de confirmação' not in low
+    for taxon, expected in [('Extractor imaginis & nominum', 'ambiguidades de OCR'),
+                            ('Destructor mundorum', 'independência das fontes'),
+                            ('Desconhecido', 'falsos positivos')]:
+        out = compile_prompt(replace(cfg, seed=f'[ARQUÉTIPO: X | TÁXON: {taxon}] Tarefa.'))
+        assert expected in out

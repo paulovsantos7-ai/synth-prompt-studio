@@ -1,0 +1,144 @@
+{
+  "$description": "SYNTH-PROMPT DTCG 2025.10 skin — E-Ink Paper (Leitura Diurna)",
+  "meta": {
+    "id": "paper_daylight",
+    "cognitiveMode": "daylight_zero_glare",
+    "polarity": "light"
+  },
+  "color": {
+    "bgDeep": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.955,
+          0.015,
+          85.0
+        ],
+        "hex": "#F5F0E5"
+      }
+    },
+    "bgPanel": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.8824,
+          0.8431
+        ],
+        "hex": "#E6E1D7"
+      }
+    },
+    "surface": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8431,
+          0.8235,
+          0.7882
+        ],
+        "hex": "#D7D2C9"
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7373,
+          0.7216,
+          0.6902
+        ],
+        "hex": "#BCB8B0"
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1255,
+          0.1216,
+          0.1098
+        ],
+        "hex": "#201F1C"
+      }
+    },
+    "muted": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3804,
+          0.3725,
+          0.3529
+        ],
+        "hex": "#615F5A"
+      }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.5,
+          0.145,
+          32.0
+        ],
+        "hex": "#A63B28"
+      }
+    },
+    "good": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.48,
+          0.12,
+          150.0
+        ],
+        "hex": "#197037"
+      }
+    },
+    "warn": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.56,
+          0.135,
+          70.0
+        ],
+        "hex": "#A16600"
+      }
+    },
+    "danger": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.48,
+          0.175,
+          22.0
+        ],
+        "hex": "#AA1D2C"
+      }
+    }
+  },
+  "dimension": {
+    "radius": {
+      "$type": "dimension",
+      "$value": "4px"
+    },
+    "padV": {
+      "$type": "dimension",
+      "$value": "5px"
+    },
+    "padH": {
+      "$type": "dimension",
+      "$value": "9px"
+    }
+  }
+}

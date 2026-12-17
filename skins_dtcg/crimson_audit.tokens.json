@@ -1,0 +1,144 @@
+{
+  "$description": "SYNTH-PROMPT DTCG 2025.10 skin — Zero-Trust Red-Team (Auditoria / Alerta)",
+  "meta": {
+    "id": "crimson_audit",
+    "cognitiveMode": "adversarial_audit",
+    "polarity": "dark"
+  },
+  "color": {
+    "bgDeep": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.155,
+          0.032,
+          12.0
+        ],
+        "hex": "#180609"
+      }
+    },
+    "bgPanel": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1373,
+          0.0667,
+          0.0745
+        ],
+        "hex": "#231113"
+      }
+    },
+    "surface": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1804,
+          0.1098,
+          0.1176
+        ],
+        "hex": "#2E1C1E"
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2667,
+          0.1961,
+          0.2039
+        ],
+        "hex": "#443234"
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.898,
+          0.8588,
+          0.8627
+        ],
+        "hex": "#E5DBDC"
+      }
+    },
+    "muted": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6627,
+          0.6039,
+          0.6078
+        ],
+        "hex": "#A99A9B"
+      }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.71,
+          0.175,
+          22.0
+        ],
+        "hex": "#FC6D6E"
+      }
+    },
+    "good": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.75,
+          0.115,
+          172.0
+        ],
+        "hex": "#52C5A6"
+      }
+    },
+    "warn": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.82,
+          0.145,
+          78.0
+        ],
+        "hex": "#F7B746"
+      }
+    },
+    "danger": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.66,
+          0.21,
+          18.0
+        ],
+        "hex": "#F8495F"
+      }
+    }
+  },
+  "dimension": {
+    "radius": {
+      "$type": "dimension",
+      "$value": "2px"
+    },
+    "padV": {
+      "$type": "dimension",
+      "$value": "4px"
+    },
+    "padH": {
+      "$type": "dimension",
+      "$value": "8px"
+    }
+  }
+}

@@ -66,6 +66,7 @@ class PromptConfig:
     audit_rules: tuple[str, ...] = ()
     audit_depth: str = "padrao"
     extra_blocks: tuple[str, ...] = ()
+    persona_knobs: tuple[tuple[str, int], ...] = ()
 
 
 def _merge_list_by_id(base: list[Any], override: list[Any]) -> list[Any]:
@@ -287,7 +288,7 @@ def _calibration_rules(
         ee_mode = (
             f"HÍBRIDO EXPLORATION⇄EXPLOITATION ({ee}% Exploit): "
             "Mapeie alternativas superiores, elimine opções subótimas "
-            "e concentre 70% na solução vencedora."
+            f"e concentre {ee}% na solução vencedora."
         )
     else:
         ee_mode = (
@@ -298,7 +299,7 @@ def _calibration_rules(
     if br >= 75:
         tone_rule = (
             f"BRUTALISMO EXTREMO ({br}%): Corte 100% de introduções, teoria básica e resumos. "
-            "Apenas código funcional, comandos exatos, parâmetros numéricos e terminologia técnica."
+            "Priorize conteúdo verificável e pertinente ao objetivo; código somente quando necessário."
         )
     elif br >= 40:
         tone_rule = (
@@ -324,8 +325,7 @@ def _calibration_rules(
 
     if dn >= 70:
         density_rule = (
-            f"DENSIDADE MÁXIMA ({dn}%): Artefato completo ponta a ponta "
-            "(arquitetura + código + testes + execução)."
+            f"DENSIDADE MÁXIMA ({dn}%): Entrega completa conforme o objetivo e contrato aplicáveis."
         )
     elif dn >= 35:
         density_rule = (
@@ -352,6 +352,8 @@ def _resolve_model(cfg: PromptConfig, models: dict[str, dict[str, str]]) -> tupl
 
 
 def _resolve_theme(cfg: PromptConfig, themes: dict[str, dict[str, str]]) -> tuple[str, dict[str, str]]:
+    if cfg.theme_name == "Automático (persona)":
+        return "Persona", {"deliverables": "Entregue o resultado pertinente à diretiva e ao objetivo selecionados.", "constraints": "Não invente fatos; explicite incertezas e respeite o formato solicitado."}
     if cfg.theme_name and cfg.theme_name in themes:
         return cfg.theme_name, themes[cfg.theme_name]
     if themes:
@@ -367,6 +369,8 @@ def _resolve_impl_type(
     cfg: PromptConfig,
     impl_types: dict[str, dict[str, str]],
 ) -> tuple[str, str]:
+    if cfg.implementation_type == "__persona__":
+        return "Conforme objetivo", ""
     if cfg.implementation_type and cfg.implementation_type in impl_types:
         entry = impl_types[cfg.implementation_type]
         return entry.get("label", cfg.implementation_type), entry.get("hint", "")
@@ -459,6 +463,73 @@ def _agent_header_line(cfg: PromptConfig) -> str:
     return f"EQUIPE MULTI-AGENTE // {tm['label'].upper()} — {tm['directive']}"
 
 
+def _persona_operators(knobs: dict[str, int]) -> list[tuple[str, str]]:
+    # Each axis has four operational levels; the active objective supplies context.
+    rules = {
+        "rigor": ("Distinga fatos de suposições.", "Verifique afirmações centrais.", "Exija evidências e critérios de refutação.", "Teste hipóteses concorrentes, evidências contrárias e limites de confiança."),
+        "listas": ("Use prosa ou listas conforme necessário.", "Organize pontos independentes em listas.", "Agrupe itens em listas hierárquicas.", "Use listas estruturadas para resultados enumeráveis; preserve formatos exigidos."),
+        "densidade": ("Entregue primeiro a conclusão essencial.", "Inclua apenas detalhes decisivos.", "Inclua evidências, contexto e detalhes relevantes.", "Cubra detalhes relevantes e exceções sem redundância."),
+        "critica": ("Revise erros evidentes.", "Questione premissas relevantes.", "Teste alternativas e contraexemplos.", "Procure ativamente falsos positivos, vieses e contraexemplos próprios da tarefa."),
+        "pragmatismo": ("Explique os princípios pertinentes.", "Apresente método aplicável.", "Entregue resultados utilizáveis e passos concretos.", "Priorize o artefato ou resultado final; código apenas se solicitado ou necessário."),
+        "criatividade": ("Prefira métodos consolidados.", "Considere alternativas conhecidas.", "Explore analogias e métodos de outras áreas quando úteis.", "Explore primeiros princípios e alternativas originais, sem inventar evidências."),
+        "seguranca": ("Observe riscos básicos.", "Identifique riscos pertinentes.", "Proponha mitigação proporcional aos riscos da tarefa.", "Examine ameaças, privacidade e modos de falha pertinentes; não imponha STRIDE fora de contexto."),
+        "profundidade": ("Restrinja-se ao núcleo do objetivo.", "Inclua fundamentos relevantes.", "Examine casos-limite pertinentes.", "Explore limites do conhecimento e casos-limite relevantes, distinguindo especulação de fatos."),
+    }
+    return [(key, f"{v}%: {levels[min(v // 25, 3)]}")
+            for key, levels in rules.items() if key in knobs
+            for v in [_clamp_pct(knobs[key])]]
+
+
+@dataclass(frozen=True)
+class SemanticIR:
+    objective: str
+    taxon: str
+    operators: tuple[tuple[str, str], ...]
+    exploration: str
+    tone: str
+    deliverables: str
+    precedence: str
+
+
+_TAXON_RULES = {
+    "Analysta evidens": (
+        "Veredito na primeira linha; fatos, hipóteses, critérios comparativos e incertezas.",
+        "Teste vieses de confirmação, causalidade e evidências refutadoras.",
+    ),
+    "Extractor imaginis & nominum": (
+        "Listas separadas de entidades, microtextos, contexto visual e consultas de verificação; marque texto ilegível.",
+        "Verifique ambiguidades de OCR, caracteres semelhantes e identificações falsas.",
+    ),
+    "Destructor mundorum": (
+        "Listas de consultas acionáveis, fontes primárias, lacunas e métodos de verificação.",
+        "Verifique proveniência, independência das fontes e falsos positivos.",
+    ),
+}
+
+
+def resolve_persona(cfg: PromptConfig, objective: str) -> SemanticIR:
+    knobs = dict(cfg.persona_knobs)
+    knobs.setdefault("rigor", cfg.rigor)
+    knobs.setdefault("densidade", cfg.density)
+    # Remove only the generated summary, not arbitrary user context.
+    objective = re.sub(r"(?:^| \| )KNOBS\[(?:[^\]\n]*)\](?= \| |$)", "", objective, count=1)
+    match = re.match(r"^\[ARQUÉTIPO: [^\]\n]+? \| TÁXON: ([^\]\n]+)\]", objective)
+    taxon = match.group(1) if match else ""
+    profile = _TAXON_RULES.get(taxon)
+    operators = _persona_operators(knobs)
+    if profile and _clamp_pct(knobs.get("critica", 0)) >= 75:
+        operators = [(k, v + " " + profile[1] if k == "critica" else v) for k, v in operators]
+    ee = _clamp_pct(cfg.explore_exploit)
+    br = _clamp_pct(cfg.brutalism)
+    exploration = f"{ee}% Exploit: Equilibre alternativas e execução conforme a tarefa; não force alternativas quando o objetivo exigir uma resposta única."
+    tone = f"{br}%: Reduza preâmbulos e redundâncias proporcionalmente; preserve explicações, evidências e formatos exigidos."
+    return SemanticIR(
+        objective, taxon, tuple(operators), exploration, tone,
+        profile[0] if profile else "Entregue o resultado pertinente à diretiva e ao objetivo selecionados.",
+        "Respeite restrições de segurança e integridade factual; requisitos explícitos da tarefa prevalecem sobre preferências de formato e estilo. A diretiva taxonômica orienta o método; knobs calibram sua execução. Não invente requisitos nem imponha código.",
+    )
+
+
 def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) -> str:
     reg = registry if registry is not None else load_registry()
     seed_clean = cfg.seed.strip() or DEFAULT_SEED_PLACEHOLDER
@@ -466,18 +537,34 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
     model_label, style, model_directive = _resolve_model(cfg, reg.get("models", {}))
     theme_label, theme_cfg = _resolve_theme(cfg, reg.get("themes", {}))
     impl_label, impl_hint = _resolve_impl_type(cfg, reg.get("implementation_types", {}))
+    persona_knobs = dict(cfg.persona_knobs)
     ee_mode, tone_rule, rigor_rule, density_rule = _calibration_rules(
         cfg.explore_exploit,
         cfg.brutalism,
-        cfg.rigor,
-        cfg.density,
+        persona_knobs.get("rigor", cfg.rigor),
+        persona_knobs.get("densidade", cfg.density),
     )
+    ir = resolve_persona(cfg, seed_clean) if cfg.theme_name == "Automático (persona)" else None
+    operators = list(ir.operators) if ir else []
+    if ir:
+        seed_clean, ee_mode, tone_rule = ir.objective, ir.exploration, ir.tone
+    if operators:
+        semantic = dict(operators)
+        rigor_rule = semantic.get("rigor", rigor_rule)
+        density_rule = semantic.get("densidade", density_rule)
+    extra_ops = [(k, v) for k, v in operators if k not in ("rigor", "densidade")]
+    ops_xml = "".join(f"    <operator axis={quoteattr(k)}>{escape(v)}</operator>\n" for k, v in extra_ops)
+    ops_text = "".join(f"- {k}: {v}\n" for k, v in extra_ops)
     agents = _active_agents(cfg, reg)
+    if cfg.theme_name == "Automático (persona)":
+        model_directive = ir.precedence if ir else model_directive
+        if not cfg.agent_ids and not cfg.custom_roles:
+            agents = [{"name": "Persona ativa", "tag": "PERSONA", "mission": "Execute a diretiva e o objetivo selecionados."}]
     phrases = _active_phrases(cfg, reg)
     extras = _active_extras(cfg, reg)
     audit = _build_audit_spec(cfg, reg)
     team_meta = TEAM_MODES.get(cfg.team_mode, TEAM_MODES["handoff"])
-    deliverables = theme_cfg["deliverables"]
+    deliverables = ir.deliverables if ir else theme_cfg["deliverables"]
     constraints = theme_cfg["constraints"]
     if impl_hint:
         deliverables = f"{impl_hint} {deliverables}"
@@ -529,6 +616,7 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
             f"    <brutalism>{escape(tone_rule)}</brutalism>\n"
             f"    <critical_rigor>{escape(rigor_rule)}</critical_rigor>\n"
             f"    <density>{escape(density_rule)}</density>\n"
+            f"{ops_xml}"
             f"    <model_directive>{escape(model_directive)}</model_directive>\n"
             f"  </calibration>\n\n"
             f"  <epistemic_agents coordination={quoteattr(coord)}>\n{agent_xml}\n  </epistemic_agents>\n"
@@ -570,7 +658,7 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
             f"[MODE] {ee_mode}\n"
             f"[STYLE] {tone_rule}\n"
             f"[RIGOR] {rigor_rule}\n"
-            f"[DENSITY] {density_rule}\n\n"
+            f"[DENSITY] {density_rule}\n{ops_text}\n"
             f"[{_agent_header_line(cfg)}]\n{agent_lines}\n"
             f"{audit_flat}\n"
             f"[MANDATORY DIRECTIVES]\n{phrase_lines}\n"
@@ -606,8 +694,9 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
             f"PARAMS:\n"
             f"  - explore_exploit: {_clamp_pct(cfg.explore_exploit)}% -> {ee_mode}\n"
             f"  - brutalism: {_clamp_pct(cfg.brutalism)}% -> {tone_rule}\n"
-            f"  - rigor: {_clamp_pct(cfg.rigor)}% -> {rigor_rule}\n"
-            f"  - density: {_clamp_pct(cfg.density)}% -> {density_rule}\n"
+            f"  - rigor: {_clamp_pct(persona_knobs.get('rigor', cfg.rigor))}% -> {rigor_rule}\n"
+            f"  - density: {_clamp_pct(persona_knobs.get('densidade', cfg.density))}% -> {density_rule}\n"
+            f"{ops_text}"
             f"  - directive: {model_directive}\n"
             f"AGENTS:\n{spec_agents}\n"
             f"{audit_spec}"
@@ -642,6 +731,7 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
         f"- **Nível Brutalista:** {tone_rule}\n"
         f"- **Rigor Crítico:** {rigor_rule}\n"
         f"- **Densidade:** {density_rule}\n"
+        f"{ops_text}"
         f"- **Otimização ({model_label}):** {model_directive}\n\n"
         f"## 3. {_agent_header_line(cfg)}\n{agent_lines}\n"
         f"{audit_md}\n"

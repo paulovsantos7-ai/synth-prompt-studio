@@ -59,6 +59,11 @@ def resolve_personas_dir() -> Path:
 def find_persona_image(spec: Any, personas_dir: Path | None = None) -> Path | None:
     """Localiza retrato da persona em assets/personas/<id>.{png,webp,jpg,svg} ou via atributo persona_image."""
     pdir = resolve_personas_dir() if personas_dir is None else personas_dir
+    if personas_dir is None and getattr(sys, "frozen", False):
+        from synth_prompt.core.custom_personas import resolve_personas_dir as user_personas_dir
+        local = find_persona_image(spec, user_personas_dir())
+        if local is not None:
+            return local
     custom = getattr(spec, "persona_image", None)
     if custom:
         cp = Path(str(custom))
@@ -594,20 +599,6 @@ class ArchetypeInventoryWidget(QWidget):
         self.empty_frame.setVisible(False)
         root.addWidget(self.empty_frame)
 
-        self.preview_bar = QFrame()
-        self.preview_bar.setObjectName("blueGlassCard")
-        pl = QHBoxLayout(self.preview_bar)
-        pl.setContentsMargins(10, 7, 10, 7)
-        self.preview_lbl = QLabel("Clique em uma persona para selecionar · Duplo clique para abrir no Estúdio.")
-        self.preview_lbl.setWordWrap(True)
-        self.open_btn = QPushButton("▶ Usar Persona")
-        self.open_btn.setObjectName("articulateBtn")
-        self.open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.open_btn.setEnabled(False)
-        self.open_btn.clicked.connect(self._activate_current)
-        pl.addWidget(self.preview_lbl, 1)
-        pl.addWidget(self.open_btn)
-        root.addWidget(self.preview_bar)
 
     def focus_search(self) -> None:
         self.search_edit.setFocus()
@@ -661,9 +652,10 @@ class ArchetypeInventoryWidget(QWidget):
             card.deleteLater()
         self._cards.clear()
 
-        from synth_prompt.core.custom_personas import get_all_taxa
+        from synth_prompt.core.custom_personas import custom_ids, get_all_taxa
 
-        self._base_records = list(records)
+        local_ids = custom_ids()
+        self._base_records = [r for r in records if r.id not in local_ids]
         self._records = get_all_taxa(self._base_records)
         for spec in self._records:
             sid = str(getattr(spec, "id", ""))
@@ -791,6 +783,11 @@ class ArchetypeInventoryWidget(QWidget):
             self.grid.addWidget(card, r, c)
             card.show()
 
+    def hideEvent(self, event):  # noqa: N802
+        if self._hud_controller is not None:
+            self._hud_controller._hide_immediately()
+        super().hideEvent(event)
+
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._relayout_grid(force=False)
@@ -815,11 +812,6 @@ class ArchetypeInventoryWidget(QWidget):
         for sid, card in self._cards.items():
             card.set_selected(sid == taxon_id)
         spec = self._cards[taxon_id].spec
-        self.preview_lbl.setText(
-            f"{getattr(spec, 'archetype', '')} ({getattr(spec, 'binomial', '')}) — "
-            f"{getattr(spec, 'tagline', '')}"
-        )
-        self.open_btn.setEnabled(True)
         if emit_signal:
             self.taxon_selected.emit(spec)
         return True

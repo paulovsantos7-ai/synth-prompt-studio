@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
 from synth_prompt.core.profiles import (
     PERF_PROFILES,
+    MODE_SPECS,
     RuntimeSettings,
     get_perf_profile,
     load_runtime_settings,
@@ -101,6 +103,8 @@ QPushButton#articulateBtn:hover {
 
 def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="synth-prompt", description="SYNTH-PROMPT v1.0 — Articulador Taxonômico Modular")
+    parser.add_argument("--mode", choices=tuple(MODE_SPECS), default=None,
+                        help="Perfil operacional legado")
     parser.add_argument("--version", action="store_true", help="Exibe a versão e encerra")
     parser.add_argument("--taxon", default=None, help="ID do táxon inicial (ex.: destruidor_osint_pesada)")
     parser.add_argument("--project", default=None, help="Abre diretamente um projeto .synthproj ou .json")
@@ -463,6 +467,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.archetype_inventory.taxon_selected.connect(self._on_inventory_taxon_selected)
             self.archetype_inventory.taxon_activated.connect(self._on_inventory_taxon_activated)
             self.archetype_inventory.manual_requested.connect(self._open_manual_dialog)
+            self.archetype_inventory.personas_changed.connect(self._on_personas_changed)
             self.nav_stack.addWidget(self.archetype_inventory)
 
             self.phylo_tree = PhylogeneticTreeWidget(show_search=False)
@@ -515,6 +520,16 @@ def launch_app(argv: list[str] | None = None) -> None:
             tcv.addWidget(self.card_modules)
             tcv.addWidget(self.card_knobs)
             tcv.addStretch()
+            self.btn_articulate = QPushButton("▶")
+            self.btn_articulate.setObjectName("articulateBtn")
+            self.btn_articulate.setFixedSize(72, 64)
+            self.btn_articulate.setStyleSheet("font-size: 26px; padding: 0px;")
+            self.btn_articulate.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_articulate.setAccessibleName("Abrir persona no Estúdio")
+            self.btn_articulate.setToolTip("Abrir persona no Estúdio")
+            self.btn_articulate.setEnabled(False)
+            self.btn_articulate.clicked.connect(self._launch_selected_taxon)
+            tcv.addWidget(self.btn_articulate, 0, Qt.AlignmentFlag.AlignHCenter)
             tax_split.addWidget(self.taxon_card)
             tax_split.setStretchFactor(0, 6)
             tax_split.setStretchFactor(1, 4)
@@ -542,10 +557,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.zip_status_lbl = QLabel("Módulos carregados sob demanda.")
             self.zip_status_lbl.setObjectName("launcherMuted")
 
-            self.btn_articulate = QPushButton("▶ ARTICULAR COM ESTE TÁXON")
-            self.btn_articulate.setObjectName("articulateBtn")
-            self.btn_articulate.setMinimumHeight(46)
-            self.btn_articulate.clicked.connect(self._launch_selected_taxon)
+
 
             btn_inquisitor = QPushButton("⚖️ Inquisidor")
             btn_inquisitor.setToolTip("Abrir O Grande Inquisidor (Auditoria Zero-Trust) diretamente")
@@ -556,7 +568,6 @@ def launch_app(argv: list[str] | None = None) -> None:
             bh.addWidget(btn_export_zip)
             bh.addWidget(btn_inquisitor)
             bh.addWidget(self.zip_status_lbl, 1)
-            bh.addWidget(self.btn_articulate)
             vbox.addWidget(bot_glass)
 
             return page
@@ -607,6 +618,11 @@ def launch_app(argv: list[str] | None = None) -> None:
                 if hasattr(self, "archetype_inventory"):
                     self.archetype_inventory.select_taxon_by_id(taxa[0].id, emit_signal=False)
                 self._on_tree_taxon_selected(taxa[0])
+
+        def _on_personas_changed(self, _records: list) -> None:
+            self.registry.reload_all()
+            tid = getattr(self._preview_taxon, "id", None)
+            self._populate_taxonomy_tree(select_taxon_id=tid, preserve_expanded=True)
 
         def _set_nav_mode(self, idx: int) -> None:
             if not hasattr(self, "nav_stack"):
@@ -690,8 +706,8 @@ def launch_app(argv: list[str] | None = None) -> None:
             count = int(info.get("leaf_count") or 0)
             src_zip = str(info.get("src_zip") or "")
             rep = info.get("first_taxon")
-            if rep is not None:
-                self._preview_taxon = rep
+            self._preview_taxon = rep
+            self.btn_articulate.setEnabled(False)
             loaded = bool(info.get("loaded", True))
 
             self.card_lineage.setText(lineage)
@@ -711,10 +727,9 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self.card_knobs.setText(f"Dica: dê duplo clique em uma espécie para iniciar direto.")
                 rep_loaded = self.registry.is_family_loaded(rep.family_id)
                 self.btn_articulate.setEnabled(rep_loaded)
-                self.btn_articulate.setText(
-                    f"▶ ARTICULAR: {rep.archetype.upper()}"
-                    if rep_loaded
-                    else "○ FAMÍLIA DESCARREGADA — CLIQUE EM 'CARREGAR FAMÍLIA'"
+                self.btn_articulate.setToolTip(
+                    f"Abrir no Estúdio: {rep.archetype}" if rep_loaded
+                    else "Carregue a família para abrir a persona"
                 )
 
         def _on_tree_taxon_selected(self, spec: TaxonSpec) -> None:
@@ -738,10 +753,9 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.card_knobs.setText(f"Assinatura de Knobs: {knobs_txt}")
 
             self.btn_articulate.setEnabled(loaded)
-            self.btn_articulate.setText(
-                f"▶ ARTICULAR: {spec.archetype.upper()}"
-                if loaded
-                else "○ FAMÍLIA DESCARREGADA — CLIQUE EM 'CARREGAR FAMÍLIA'"
+            self.btn_articulate.setToolTip(
+                f"Abrir no Estúdio: {spec.archetype}" if loaded
+                else "Carregue a família para abrir a persona"
             )
 
         def _open_inquisitor_direct(self) -> None:
@@ -1077,6 +1091,11 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.workspace_tabs.setCurrentIndex(0)
 
         def _enter_studio_with_taxon(self, taxon: TaxonSpec) -> None:
+            states = getattr(self, "_persona_session_states", {})
+            self._persona_session_states = states
+            previous = getattr(self, "_composed_taxon_id", None)
+            if previous is not None and hasattr(self, "_knobs_tab"):
+                states[previous] = (self._knobs_tab.export_state(), self._epistemic_tab.export_state(), self.studio._build_current_config())
             self._active_taxon = taxon
             self.v1_prefs.selected_taxon_id = taxon.id
             self._persist_all_prefs()
@@ -1098,12 +1117,34 @@ def launch_app(argv: list[str] | None = None) -> None:
 
             # Aplica assinatura de Knobs + Diretiva do Táxon
             self._prompt_cleared = False
-            if hasattr(self, "_knobs_tab"):
-                if hasattr(self._knobs_tab, "set_taxon_context"):
-                    self._knobs_tab.set_taxon_context(taxon.system_directive, taxon.knobs)
-                else:
-                    self._knobs_tab.apply_knob_values(taxon.knobs)
-                    self._apply_text_to_seed(taxon.system_directive, append=True)
+            deck = self._knobs_tab
+            studio = self.studio
+            saved = states.get(taxon.id)
+            if saved is None:
+                state = {"knobs": {k: w.spec.default for k, w in deck.knobs.items()} | taxon.knobs,
+                         "problem_row": -1, "domains": [], "deliverables": [], "constraints": [],
+                         "clipboard_ctx": "", "epistemic_directive": "", "taxon_directive": taxon.system_directive,
+                         "selector": {"cat_idx": deck.selector_bar.cat_combo.count()-1,
+                                      "problem_idx": -1, "list_mode_idx": deck.selector_bar.list_mode_combo.count()-1}}
+                epi = {"axes": {k: {"enabled": False} for k in self._epistemic_tab.export_state()["axes"]}, "notes": ""}
+                studio._apply_preset_state(agents=[], phrases=[], extras=[], custom_roles=[],
+                    theme="Automático (persona)", implementation_type="__persona__", work_mode="solo", audit_enabled=False)
+                phases, rules = (), ()
+            else:
+                state, epi, cfg = saved
+                state = dict(state, taxon_directive=taxon.system_directive)
+                studio._apply_preset_state(knobs=[cfg.explore_exploit, cfg.brutalism, cfg.rigor, cfg.density],
+                    agents=list(cfg.agent_ids), phrases=list(cfg.phrase_ids), extras=list(cfg.extra_blocks),
+                    custom_roles=list(cfg.custom_roles), model=cfg.model_name, theme=cfg.theme_name,
+                    implementation_type=cfg.implementation_type, work_mode=cfg.work_mode,
+                    team_mode=cfg.team_mode, audit_enabled=cfg.audit_enabled, audit_depth=cfg.audit_depth)
+                phases, rules = cfg.audit_phases, cfg.audit_rules
+            for checks, selected in ((studio.audit_phase_checks, phases), (studio.audit_rule_checks, rules)):
+                for key, check in checks.items():
+                    check.setChecked(key in selected)
+            self._epistemic_tab.import_state(epi)
+            deck.import_state(state)
+            self._composed_taxon_id = taxon.id
 
             if self.studio is not None and hasattr(self.studio, "btn_copy"):
                 self.studio.btn_copy.setText(_detect_clipboard_label())
@@ -1288,13 +1329,23 @@ def launch_app(argv: list[str] | None = None) -> None:
         def _copy_final_prompt(self) -> None:
             if self.studio is None or self._prompt_cleared:
                 return
-            text = self.studio.output_edit.toPlainText() if hasattr(self.studio, "output_edit") else ""
+            directive = self._active_taxon.system_directive.strip()
+            seed = self.studio.seed_input.text()
+            if directive and directive not in seed:
+                self.dock_status_lbl.setText("⚠ Persona e seed divergentes. Rearticule a persona antes de copiar.")
+                if hasattr(self, "_stage_tab"):
+                    self._stage_tab.stage_status_lbl.setText("⚠ Persona e seed divergentes. Rearticule a persona.")
+                return
+            self.studio.recompile_prompt(auto_copy=False)
+            text = self.studio.output_edit.toPlainText()
             if not text.strip():
                 return
-            backend = copy_text(
-                text,
-                qt_fallback=lambda s: QApplication.clipboard().setText(s) if QApplication.clipboard() else None,
-            )
+            cb = QApplication.clipboard()
+            try:
+                backend = copy_text(text, qt_fallback=cb.setText if cb is not None else None)
+            except RuntimeError as exc:
+                self.dock_status_lbl.setText(str(exc))
+                return
             msg = f"✓ Prompt de {self._active_taxon.archetype} copiado ({backend})! Cole com Ctrl+V."
             self.dock_status_lbl.setText(msg)
             if hasattr(self, "_stage_tab"):
@@ -2039,28 +2090,12 @@ def launch_app(argv: list[str] | None = None) -> None:
         app.setWindowIcon(QIcon(str(icon_path)))
 
     from PyQt6.QtCore import QTimer
-    from synth_prompt.ui.boot_curtain import BootCurtain
-
-    curtain = BootCurtain(version="1.5.0")
-    curtain.show()
-    curtain.set_progress(24, "Declarando taxonomia e panteão de arquétipos…")
-
-    shell = SynthPromptShell(settings=load_runtime_settings(), cli=args)
-    if getattr(shell, "_skin_tokens", None):
-        curtain.apply_skin_tokens(shell._skin_tokens)
-
-    def _reveal_shell() -> None:
-        shell.show()
-        shell.raise_()
-        shell.activateWindow()
-        QTimer.singleShot(180, shell._maybe_show_welcome_tutorial)
-
-    curtain.run_sequence(
-        steps=(
-            (62, "Compilando motor OKLCH / APCA e inventário rápido…"),
-            (100, "DEVe verificado. Sistema pronto."),
-        ),
-        on_finished=_reveal_shell,
-        step_ms=220,
-    )
+    settings = load_runtime_settings()
+    if args.mode is not None:
+        settings.mode = args.mode
+    shell = SynthPromptShell(settings=settings, cli=args)
+    shell.show()
+    shell.raise_()
+    shell.activateWindow()
+    QTimer.singleShot(180, shell._maybe_show_welcome_tutorial)
     sys.exit(app.exec())

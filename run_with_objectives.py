@@ -9,6 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from robin_boot_client import RobinBoot
+_robin = RobinBoot("PyQt6") if __name__ == "__main__" and len(sys.argv) == 1 else None
+
 from PyQt6.QtCore import QEvent, QObject
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
@@ -53,6 +56,14 @@ def _patched_exec():
         for _w in list(app.allWidgets()):
             if _w.isVisible():
                 _binder.eventFilter(_w, _ev_show)
+    try:
+        from synth_prompt.ui.clade_explainer import install_global_clade_explainer
+        install_global_clade_explainer()
+    except Exception as _ce_exc:
+        print(f'[AVISO] CladeExplainer: {_ce_exc}', file=sys.stderr)
+    if _robin is not None:
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(0, _robin.close)
     return _orig_exec()
 
 

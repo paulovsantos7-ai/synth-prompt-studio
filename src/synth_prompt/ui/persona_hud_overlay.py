@@ -860,6 +860,10 @@ class PersonaHudController(QObject):
             self._backdrop.set_cutout(cutout, accent)
 
     def _show_for_card(self, card: QWidget, *, momentum: bool = False) -> None:
+        from PyQt6 import sip
+        if sip.isdeleted(card) or not self._inv.isVisible() or not card.isVisible():
+            self._hide_immediately()
+            return
         QToolTip.hideText()
         spec = getattr(card, "spec", None)
         if spec is None:

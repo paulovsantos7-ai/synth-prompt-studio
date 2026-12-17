@@ -312,6 +312,7 @@ class SeedSelectorBar(QFrame):
         self.cat_combo.setMinimumWidth(165)
         for cat_name in PROBLEM_AXES:
             self.cat_combo.addItem(cat_name, cat_name)
+        self.cat_combo.addItem("Sem objetivo adicional", "")
         self.cat_combo.currentIndexChanged.connect(self._populate_problems)
         hl.addWidget(self.cat_combo)
 
@@ -325,6 +326,7 @@ class SeedSelectorBar(QFrame):
         self.list_mode_combo.setToolTip("Formato de lista forçado na resposta")
         for label, instruction in LIST_OUTPUT_MODES:
             self.list_mode_combo.addItem(label, instruction)
+        self.list_mode_combo.addItem("Conforme persona", "")
         self.list_mode_combo.currentIndexChanged.connect(lambda _i: self.selectionChanged.emit())
         hl.addWidget(self.list_mode_combo, 1)
 
@@ -509,6 +511,7 @@ class KnobsAndListsTab(QWidget):
         target = self.selector_bar.current_problem_text()
         self._syncing = True
         try:
+            self.list_problems.setCurrentRow(-1)
             for i in range(self.list_problems.count()):
                 it = self.list_problems.item(i)
                 if it.data(Qt.ItemDataRole.UserRole) == target:
@@ -530,7 +533,7 @@ class KnobsAndListsTab(QWidget):
 
     def set_taxon_context(self, directive: str, knob_values: dict[str, int]) -> None:
         self._taxon_directive = directive.strip()
-        self.apply_knob_values(knob_values)
+        self.apply_knob_values({**{s.key: s.default for s in KNOB_SPECS}, **knob_values})
 
     def set_epistemic_context(self, directive: str) -> None:
         self._epistemic_directive = directive.strip()
@@ -582,7 +585,7 @@ class KnobsAndListsTab(QWidget):
                     self.selector_bar.list_mode_combo.blockSignals(False)
 
             pr = int(state.get("problem_row", self.list_problems.currentRow()))
-            if 0 <= pr < self.list_problems.count():
+            if -1 <= pr < self.list_problems.count():
                 self.list_problems.setCurrentRow(pr)
 
             for lw, key in (
@@ -682,6 +685,7 @@ class KnobsAndListsTab(QWidget):
     def synthesize_to_seed(self, auto_copy: bool | None = None) -> None:
         if self._syncing:
             return
+        self.studio._persona_knobs = tuple((key, knob.value()) for key, knob in self.knobs.items())
         text = self.build_synthesized_seed()
         self.preview_lbl.setText(f"🎛️ Sintetizado: {text}")
 
