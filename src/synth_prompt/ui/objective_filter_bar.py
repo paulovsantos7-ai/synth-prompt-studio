@@ -165,7 +165,7 @@ class ObjectiveFilterBar(QFrame):
         for oid, btn in self._buttons.items():
             spec = OBJECTIVE_MAP[oid]
             n = int(counts.get(oid, 0))
-            btn.setText(f"{spec.icon} {spec.label} ({n})")
+            btn.setText(f"{spec.label} ({n})" if self.property("hgCompact") else f"{spec.icon} {spec.label} ({n})")
 
     def update_result(self, res: FilterResult, *, median_ttfa_ms: float | None = None) -> None:
         oid = res.objective.id
@@ -190,6 +190,9 @@ class ObjectiveFilterBar(QFrame):
 
     def apply_theme(self, *, is_light: bool) -> None:
         self._is_light = bool(is_light)
+        if self.property('hgCompact'):
+            from synth_prompt.ui.holy_grail_taxonomy import style_objectives
+            style_objectives(self,is_light);return
         if is_light:
             bg = "#F4EFE4"
             border = "#1E242B"
@@ -332,6 +335,8 @@ class ObjectiveFilterController(QObject):
         return out
 
     def _mount_into_layout(self) -> None:
+        from synth_prompt.ui.holy_grail_taxonomy import mount_objectives  # SYNTH_HOLY_GRAIL_V1
+        if mount_objectives(self):return
         lay = self._inv.layout()
         if isinstance(lay, QVBoxLayout):
             lay.insertWidget(0, self._bar)
@@ -435,7 +440,10 @@ class ObjectiveFilterController(QObject):
                     self._internal_populate = False
                 self._fallback_visibility(allowed_ids)
 
-            # Garante que nenhuma persona fora do filtro permaneça visível
+            # SYNTH_HG_POLISH_V3
+            # A busca/categoria deve continuar intersectada com o objetivo.
+            if hasattr(self._inv,"_hg_shell"):
+                allowed_ids = set(getattr(self._inv,"_visible_ids",allowed_ids))
             cards = getattr(self._inv, "_cards", None)
             if isinstance(cards, dict):
                 for sid, card in cards.items():
@@ -446,7 +454,10 @@ class ObjectiveFilterController(QObject):
             sel_id = str(getattr(self._inv, "_selected_id", "") or "")
             if callable(select_fn) and target_specs and sel_id not in allowed_ids:
                 try:
-                    select_fn(str(getattr(target_specs[0], "id", "")))
+                    if hasattr(self._inv,"_hg_shell"):
+                        visible=getattr(self._inv,"_visible_ids",[])
+                        if visible:select_fn(visible[0],emit_signal=True)
+                    else:select_fn(str(getattr(target_specs[0], "id", "")))
                 except Exception:
                     pass
 

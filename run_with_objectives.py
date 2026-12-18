@@ -9,6 +9,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from synth_prompt.system.runtime_diagnostics import install_capture, install_qt_capture
+if __name__ == "__main__" and len(sys.argv) == 1:
+    install_capture()
+    install_qt_capture()
+
 from robin_boot_client import RobinBoot
 _robin = RobinBoot("PyQt6") if __name__ == "__main__" and len(sys.argv) == 1 else None
 

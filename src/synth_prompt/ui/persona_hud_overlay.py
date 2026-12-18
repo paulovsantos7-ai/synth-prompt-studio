@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from PyQt6 import sip
 from PyQt6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -693,12 +694,16 @@ class PersonaHudController(QObject):
 
     def sync_cards(self, cards_map: dict[str, Any]) -> None:
         self.unbind_all()
+        if sip.isdeleted(self._inv) or getattr(self._inv, '_hg_shell', None) is not None:
+            # Holy Grail has a permanent detail panel; retain telemetry, no hover filters.
+            return
         self._ensure_overlay_parent()
         cards: list[QWidget] = []
         for card in cards_map.values():
             if isinstance(card, QWidget):
                 orig_tip = card.toolTip()
-                card.setToolTip("")
+                if not hasattr(self._inv,'_hg_shell'):
+                    card.setToolTip("")
                 card.installEventFilter(self)
                 self._bound_cards.append((card, orig_tip))
                 cards.append(card)
@@ -744,13 +749,20 @@ class PersonaHudController(QObject):
         self._refresh_if_showing(sid, PersonaStats(taxon_id=sid))
 
     def _refresh_if_showing(self, sid: str, stats: PersonaStats) -> None:
-        if self._active_card is None or not self._hud.isVisible():
+        if sip.isdeleted(self._hud) or self._active_card is None or sip.isdeleted(self._active_card) or not self._hud.isVisible():
             return
         spec = getattr(self._active_card, "spec", None)
         if spec is not None and str(getattr(spec, "id", "")) == sid:
             self._hud.set_payload(spec, stats)
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
+        # SYNTH_HG_RECOVERY_V2: destruction can dispatch events before Python wrappers vanish.
+        if sip.isdeleted(self) or sip.isdeleted(self._inv) or sip.isdeleted(obj):
+            return False
+        if sip.isdeleted(self._hud) or sip.isdeleted(self._backdrop):
+            return False
+        if getattr(self._inv, '_hg_shell', None) is not None:
+            return False
         etype = event.type()
         if obj is self._watched_window:
             if etype in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.WindowDeactivate):
@@ -860,8 +872,10 @@ class PersonaHudController(QObject):
             self._backdrop.set_cutout(cutout, accent)
 
     def _show_for_card(self, card: QWidget, *, momentum: bool = False) -> None:
-        from PyQt6 import sip
-        if sip.isdeleted(card) or not self._inv.isVisible() or not card.isVisible():
+        if (sip.isdeleted(self) or sip.isdeleted(self._inv) or sip.isdeleted(card)
+                or sip.isdeleted(self._hud) or sip.isdeleted(self._backdrop)):
+            return
+        if not self._inv.isVisible() or not card.isVisible():
             self._hide_immediately()
             return
         QToolTip.hideText()
@@ -909,6 +923,8 @@ class PersonaHudController(QObject):
         self._anim.start()
 
     def _start_hide_anim(self) -> None:
+        if sip.isdeleted(self) or sip.isdeleted(self._hud) or sip.isdeleted(self._backdrop):
+            return
         if not self._hud.isVisible() and not self._backdrop.isVisible():
             return
         self._is_hiding = True
@@ -920,16 +936,21 @@ class PersonaHudController(QObject):
         self._anim.start()
 
     def _hide_immediately(self, *_args: Any) -> None:
-        self._dwell_timer.stop()
-        self._hide_timer.stop()
-        self._anim.stop()
+        if sip.isdeleted(self):
+            return
+        for timer in (self._dwell_timer, self._hide_timer, self._anim):
+            if not sip.isdeleted(timer):
+                timer.stop()
         self._active_card = None
         self._pending_card = None
         self._is_hiding = False
-        self._backdrop.hide()
-        self._hud.hide()
+        for overlay in (self._backdrop, self._hud):
+            if not sip.isdeleted(overlay):
+                overlay.hide()
 
     def _on_anim_value(self, value: Any) -> None:
+        if sip.isdeleted(self._hud) or sip.isdeleted(self._backdrop):
+            return
         t = float(value)
         sx, sy, sw, sh = (
             self._start_rect.x(),
@@ -955,6 +976,8 @@ class PersonaHudController(QObject):
         self._backdrop.set_opacity(clamped)
 
     def _on_anim_finished(self) -> None:
+        if sip.isdeleted(self._hud) or sip.isdeleted(self._backdrop):
+            return
         if self._is_hiding:
             self._backdrop.hide()
             self._hud.hide()

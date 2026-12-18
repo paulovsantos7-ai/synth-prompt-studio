@@ -14,7 +14,7 @@ PerfProfile = Literal["ultra_leve", "alta_perf"]
 
 DEFAULT_APP_MODE: AppMode = "lazy_boy"
 DEFAULT_PERF_PROFILE: PerfProfile = "ultra_leve"
-DEFAULT_SKIN_ID = "paper_daylight"
+DEFAULT_SKIN_ID = "natura"
 
 RUNTIME_CONFIG_FILE = Path.home() / ".config" / "synth-prompt" / "runtime.json"
 

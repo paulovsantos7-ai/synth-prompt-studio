@@ -1,0 +1,16 @@
+{
+  "id": "noir",
+  "name": "NOIR — Ink Paper",
+  "category": "aesthetica",
+  "bg": "#f4f0e6",
+  "surface": "#e8e3d8",
+  "fg": "#181818",
+  "muted": "#514c45",
+  "accent": "#982c35",
+  "accent_fg": "#ffffff",
+  "border": "#827e76",
+  "bg_alpha_default": 255,
+  "font_family": "DejaVu Sans",
+  "font_pt": 10,
+  "anim_wave_enabled": false
+}

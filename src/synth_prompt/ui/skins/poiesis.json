@@ -1,0 +1,16 @@
+{
+  "id": "poiesis",
+  "name": "POIESIS — Toon Shading",
+  "category": "aesthetica",
+  "bg": "#142437",
+  "surface": "#233e55",
+  "fg": "#f3f5f9",
+  "muted": "#bdcddd",
+  "accent": "#e5ba68",
+  "accent_fg": "#261b0e",
+  "border": "#52768b",
+  "bg_alpha_default": 255,
+  "font_family": "DejaVu Sans",
+  "font_pt": 10,
+  "anim_wave_enabled": false
+}

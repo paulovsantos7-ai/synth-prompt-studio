@@ -4,8 +4,9 @@ from __future__ import annotations
 import math
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QRadialGradient
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QRadialGradient, QLinearGradient
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
+from synth_prompt.ui.control_surface import knob_cap
 
 
 def _col(tokens: dict, key: str, fallback: str) -> QColor:
@@ -155,34 +156,44 @@ class RotaryAnalogKnob(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(QPointF(bx, by), 2.8 if not self._compact else 2.2, 2.8 if not self._compact else 2.2)
 
-        # Tampa metálica central
-        cap_r = r * 0.72
-        grad = QRadialGradient(QPointF(cx - cap_r * 0.3, cy - cap_r * 0.3), cap_r * 1.6)
-        grad.setColorAt(0.0, surface.lighter(145))
-        grad.setColorAt(1.0, bg_deep)
-        p.setBrush(grad)
-        p.setPen(QPen(accent2, 1.0))
-        p.drawEllipse(QPointF(cx, cy), cap_r, cap_r)
+        # Pre-baked material cap; pointer and value are live, not in the texture.
+        material_id = t.get("id", "natura")
+        is_natura = material_id == "natura"
+        cap_r = r * (0.99 if is_natura else 0.83)
+        cap = knob_cap(material_id if material_id in ("natura", "poiesis", "noir") else "natura")
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        p.drawPixmap(QRectF(cx-cap_r, cy-cap_r, cap_r*2, cap_r*2), cap, QRectF(cap.rect()))
+        face_text = QColor("#151515" if material_id == "noir" else "#f4f0e4")
+        if self.hasFocus():
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(accent, 1.5))
+            p.drawEllipse(QPointF(cx, cy), r+3, r+3)
 
         # Ponteiro / agulha analógica
         v_rad = math.radians(225.0 - 270.0 * (self._value / 100.0))
-        p.setPen(QPen(text_c, 2.2 if not self._compact else 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(
-            QPointF(cx + math.cos(v_rad) * (cap_r * 0.25), cy - math.sin(v_rad) * (cap_r * 0.25)),
-            QPointF(cx + math.cos(v_rad) * (cap_r * 0.90), cy - math.sin(v_rad) * (cap_r * 0.90)),
-        )
+        inner, outer = (0.58, 0.78) if is_natura else (0.48, 0.73)
+        start = QPointF(cx + math.cos(v_rad)*cap_r*inner, cy - math.sin(v_rad)*cap_r*inner)
+        end = QPointF(cx + math.cos(v_rad)*cap_r*outer, cy - math.sin(v_rad)*cap_r*outer)
+        if is_natura:
+            p.setPen(QPen(QColor("#111417"), 4.0 if not self._compact else 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(start, end)
+        p.setPen(QPen(face_text, 2.2 if not self._compact else 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(start, end)
 
         # Valor numérico no centro
-        f_val = QFont("DejaVu Sans", 8 if not self._compact else 7)
+        f_val = QFont("DejaVu Sans Mono", (10 if not self._compact else 8) if is_natura else (8 if not self._compact else 7))
         f_val.setBold(True)
         p.setFont(f_val)
-        p.setPen(accent if not self._compact else text_c)
+        p.setPen(face_text)
         p.drawText(QRectF(cx - cap_r, cy - 8, cap_r * 2, 16), Qt.AlignmentFlag.AlignCenter, f"{self._value}")
 
         if not self._compact:
             f_lbl = QFont("DejaVu Sans", 8)
             f_lbl.setBold(True)
             p.setFont(f_lbl)
+            while p.fontMetrics().horizontalAdvance(self._label.upper()) > w - 6 and f_lbl.pointSize() > 6:
+                f_lbl.setPointSize(f_lbl.pointSize()-1)
+                p.setFont(f_lbl)
             p.setPen(text_c)
             p.drawText(QRectF(2, h - 18, w - 4, 16), Qt.AlignmentFlag.AlignCenter, self._label.upper())
         p.end()
@@ -238,6 +249,10 @@ class ToggleSwitch(QWidget):
         sy = (self.height() - sw_h) * 0.5
         sx = 2.0
 
+        if t.get("id") == "natura":
+            self._paint_hardware(p, sx, sy, sw_w, sw_h, text_c, muted)
+            p.end()
+            return
         p.setBrush(accent if self._checked else bg_deep)
         p.setPen(QPen(accent if self._checked else border, 1.4))
         p.drawRoundedRect(QRectF(sx, sy, sw_w, sw_h), sw_h * 0.5, sw_h * 0.5)
@@ -264,6 +279,41 @@ class ToggleSwitch(QWidget):
                 self._label,
             )
         p.end()
+
+
+    def _paint_hardware(self, p, sx, sy, sw_w, sw_h, text_c, muted):
+        # Recessed slot, physically distinct slider, real state LED (not simulated telemetry).
+        slot = QRectF(sx, sy, sw_w, sw_h)
+        p.setPen(QPen(QColor("#77848b"), 1.0))
+        p.setBrush(QColor("#0e1317"))
+        p.drawRoundedRect(slot, 5, 5)
+        p.setPen(QPen(QColor("#050709"), 1.5))
+        p.drawLine(QPointF(sx+4, sy+2), QPointF(sx+sw_w-4, sy+2))
+        p.setPen(Qt.PenStyle.NoPen)
+        tx = sx + (sw_w-18 if self._checked else 3)
+        p.setBrush(QColor(0,0,0,170))
+        p.drawRoundedRect(QRectF(tx+1,sy+4,15,15),3,3)
+        g = QLinearGradient(tx,sy+2,tx,sy+18)
+        g.setColorAt(0,QColor("#c1c5c5")); g.setColorAt(.18,QColor("#737a7d")); g.setColorAt(1,QColor("#292e31"))
+        p.setBrush(g); p.setPen(QPen(QColor("#4b5255"),1))
+        p.drawRoundedRect(QRectF(tx,sy+2,15,15),3,3)
+        led = QPointF(sx+(9 if self._checked else sw_w-9),sy+sw_h/2)
+        p.setPen(Qt.PenStyle.NoPen)
+        if self._checked:
+            halo = QRadialGradient(led,8)
+            halo.setColorAt(0,QColor(83,255,119,140)); halo.setColorAt(1,QColor(83,255,119,0))
+            p.setBrush(halo); p.drawEllipse(led,8,8)
+        p.setBrush(QColor("#080d0a")); p.drawEllipse(led,4.5,4.5)
+        bulb = QRadialGradient(led-QPointF(1,1),5)
+        bulb.setColorAt(0,QColor("#e4ffce" if self._checked else "#4b5750"))
+        bulb.setColorAt(1,QColor("#12b64b" if self._checked else "#17221b"))
+        p.setBrush(bulb); p.drawEllipse(led,3.4,3.4)
+        if self._label:
+            f=QFont("DejaVu Sans",9); f.setBold(self._checked); p.setFont(f)
+            p.setPen(QColor("#f4f2e9" if self._checked else "#d4dce0"))
+            area=QRectF(sx+sw_w+8,0,max(0,self.width()-sw_w-12),self.height())
+            label=p.fontMetrics().elidedText(self._label,Qt.TextElideMode.ElideRight,int(area.width()))
+            p.drawText(area,Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignLeft,label)
 
 
 class SegmentedSelectorSwitch(QWidget):

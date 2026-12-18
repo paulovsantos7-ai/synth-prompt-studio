@@ -67,6 +67,8 @@ class PromptConfig:
     audit_depth: str = "padrao"
     extra_blocks: tuple[str, ...] = ()
     persona_knobs: tuple[tuple[str, int], ...] = ()
+    operator_intent: str = ""
+    xclip_diagnostics: bool = False
 
 
 def _merge_list_by_id(base: list[Any], override: list[Any]) -> list[Any]:
@@ -548,6 +550,9 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
     operators = list(ir.operators) if ir else []
     if ir:
         seed_clean, ee_mode, tone_rule = ir.objective, ir.exploration, ir.tone
+    if cfg.operator_intent.strip():
+        seed_clean = ("TAREFA EXPLÍCITA DO OPERADOR (prioridade sobre preferências de estilo):\n"
+                      + cfg.operator_intent + "\n\nDIRETRIZES DA PERSONA E CONTEXTO:\n" + seed_clean)
     if operators:
         semantic = dict(operators)
         rigor_rule = semantic.get("rigor", rigor_rule)
@@ -566,6 +571,9 @@ def compile_prompt(cfg: PromptConfig, registry: dict[str, Any] | None = None) ->
     team_meta = TEAM_MODES.get(cfg.team_mode, TEAM_MODES["handoff"])
     deliverables = ir.deliverables if ir else theme_cfg["deliverables"]
     constraints = theme_cfg["constraints"]
+    if cfg.xclip_diagnostics:
+        from synth_prompt.core.output_policy import XCLIP_DIRECTIVE
+        constraints = f"{constraints} {XCLIP_DIRECTIVE}"
     if impl_hint:
         deliverables = f"{impl_hint} {deliverables}"
 

@@ -59,6 +59,8 @@ from synth_prompt.core.audit_store import open_db, sync_library_snapshot
 from synth_prompt.core.storage import load_presets, save_presets
 from synth_prompt.system.clipboard import copy_text
 from synth_prompt.ui.knob import RotaryKnob
+from synth_prompt.ui.output_preferences import xclip_enabled
+from dataclasses import replace as replace_config
 
 LEGACY_LIBRARY_PATH = Path.home() / ".synth_prompt_library.json"
 COPY_BTN_LABEL = "⚡ COPIAR PROMPT  (Ctrl+Enter)"
@@ -1183,6 +1185,7 @@ class SynthPromptWindow(QWidget):
             rng=self._rng,
         )
         self._last_example_meta = ex
+        cfg = replace_config(cfg, xclip_diagnostics=xclip_enabled())
         self._last_example_cfg = cfg
         compiled = compile_prompt(cfg, registry=self.registry)
         self.gen_title_lbl.setText(f"✦  {ex.get('title', 'Exemplo')}  [{cfg.work_mode.upper()}]")
@@ -1355,6 +1358,8 @@ class SynthPromptWindow(QWidget):
             audit_depth=self.audit_depth_combo.currentData() or "padrao",
             extra_blocks=active_extras,
             persona_knobs=getattr(self, "_persona_knobs", ()),
+            operator_intent=getattr(self, "_operator_intent", ""),
+            xclip_diagnostics=xclip_enabled(),
         )
 
     def recompile_prompt(self, auto_copy: bool = False) -> None:

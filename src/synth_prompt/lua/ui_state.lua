@@ -46,15 +46,7 @@ function M.compute_layout(input)
     right_open = false
     top_tools_open = false
   else
-    -- Regra de exclusividade mútua em larguras < 1180px para preservar >=60% do 3D
-    if width < 1180 and left_open and right_open then
-      clamped = true
-      if last_toggled == "left" then
-        right_open = false
-      else
-        left_open = false
-      end
-    end
+    -- Both operational drawers may remain open; user controls F1/F2.
     if width < 920 and top_tools_open and (left_open or right_open) then
       top_tools_open = false
       clamped = true

@@ -34,7 +34,6 @@ from synth_prompt.core.microseeds_catalog import (
     render_microseed,
 )
 from synth_prompt.ui.synth_deck import SeedSelectorBar
-from synth_prompt.ui.visual_genome import ENGINE_CATALOG, GamifiedVisualCanvas
 
 QUICK_MICROSEED_BUTTONS: tuple[tuple[str, str], ...] = (
     ("🔬 Estado da Arte (Lista)", "estado_da_arte_lacunas"),
@@ -54,7 +53,7 @@ def render_clean_html_card(prompt_text: str, mode: str, cleared: bool) -> str:
         return (
             "<html><body style='background:#0b1120;color:#cbd5e1;font-family:DejaVu Sans,sans-serif;"
             "padding:42px;text-align:center;'>"
-            "<h2 style='color:#f8fafc;margin-bottom:8px;'>✨ Palco Limpo</h2>"
+            "<h2 style='color:#f8fafc;margin-bottom:8px;'>✨ Prompt Limpo</h2>"
             "<p style='font-size:14px;'>Nenhum prompt ativo no momento. Escolha um eixo acima ou ajuste os Knobs & Listas.</p>"
             "</body></html>"
         )
@@ -137,9 +136,8 @@ class CleanPromptStageTab(QWidget):
         self._view_group = QButtonGroup(self)
         self._view_group.setExclusive(True)
         for idx, txt in (
-            (0, "✨ Palco Generativo"),
-            (1, "📄 Cartão Limpo"),
-            (2, "📝 Texto Bruto"),
+            (0, "📄 Cartão Limpo"),
+            (1, "📝 Texto Bruto"),
         ):
             btn = QPushButton(txt)
             btn.setCheckable(True)
@@ -147,23 +145,6 @@ class CleanPromptStageTab(QWidget):
             btn.clicked.connect(lambda _=False, i=idx: self.view_stack.setCurrentIndex(i))
             self._view_group.addButton(btn)
             view_row.addWidget(btn)
-
-        view_row.addSpacing(8)
-        lbl_eng = QLabel("Motor:")
-        lbl_eng.setObjectName("launcherMuted")
-        view_row.addWidget(lbl_eng)
-
-        self.engine_combo = QComboBox()
-        for eid, elbl in ENGINE_CATALOG:
-            self.engine_combo.addItem(elbl, eid)
-        self.engine_combo.currentIndexChanged.connect(self._on_engine_changed)
-        view_row.addWidget(self.engine_combo)
-
-        self.fps_combo = QComboBox()
-        for ms, flbl in ((33, "⚡ 30 FPS"), (16, "🚀 60 FPS"), (0, "⏸ Eco 0Hz")):
-            self.fps_combo.addItem(flbl, ms)
-        self.fps_combo.currentIndexChanged.connect(self._on_fps_changed)
-        view_row.addWidget(self.fps_combo)
 
         view_row.addStretch()
         self.stage_status_lbl = QLabel("Pronto para copiar.")
@@ -173,64 +154,21 @@ class CleanPromptStageTab(QWidget):
 
         # --- Centro: Palco Generativo Gamificado ---
         self.view_stack = QStackedWidget()
-        self.canvas = GamifiedVisualCanvas()
         self.html_card = QTextBrowser()
         self.html_card.setOpenExternalLinks(False)
         self.raw_view = QPlainTextEdit()
         self.raw_view.setReadOnly(True)
-        self.raw_view.setPlaceholderText("Palco limpo.")
+        self.raw_view.setPlaceholderText("Prompt limpo.")
 
-        self.view_stack.addWidget(self.canvas)
         self.view_stack.addWidget(self.html_card)
         self.view_stack.addWidget(self.raw_view)
         root.addWidget(self.view_stack, 1)
 
-        # --- Rodapé do Palco: Botões grandes de Limpar e Copiar ---
-        cta_row = QHBoxLayout()
-        cta_row.setSpacing(10)
-
-        self.btn_clear_stage = QPushButton("🧹 LIMPAR PROMPT")
-        self.btn_clear_stage.setMinimumHeight(46)
-        self.btn_clear_stage.setMinimumWidth(185)
-        self.btn_clear_stage.clicked.connect(self._on_clear_prompt)
-
-        self.btn_copy_stage = QPushButton("⚡ COPIAR PROMPT PARA COLAR  (Ctrl+Enter)")
-        self.btn_copy_stage.setMinimumHeight(46)
-        self.btn_copy_stage.setStyleSheet(
-            "QPushButton { font-size: 15px; font-weight: 800; padding: 8px 20px; "
-            "background: #059669; color: #FFFFFF; border: 2px solid #34D399; border-radius: 8px; }"
-            "QPushButton:hover { background: #10B981; }"
-        )
-        self.btn_copy_stage.clicked.connect(self._on_copy_prompt)
-
-        cta_row.addWidget(self.btn_clear_stage)
-        cta_row.addWidget(self.btn_copy_stage, 1)
-        root.addLayout(cta_row)
-
-    def _on_engine_changed(self) -> None:
-        eid = str(self.engine_combo.currentData() or "auto")
-        self.canvas.set_engine_override(eid)
-        if self._last_state_kwargs:
-            self.canvas.update_state(**self._last_state_kwargs)
-
-    def _on_fps_changed(self) -> None:
-        ms = int(self.fps_combo.currentData() or 0)
-        self.canvas.set_animation_ms(ms)
-
     def sync_fps_preset(self, ms: int) -> None:
-        idx = self.fps_combo.findData(ms)
-        if idx >= 0:
-            self.fps_combo.blockSignals(True)
-            self.fps_combo.setCurrentIndex(idx)
-            self.fps_combo.blockSignals(False)
-        self.canvas.set_animation_ms(ms)
+        pass  # compatibility with existing performance profiles
 
     def flash_copied(self, msg: str) -> None:
-        self.canvas.trigger_copy_flash()
         self.stage_status_lbl.setText(msg)
-        orig = "⚡ COPIAR PROMPT PARA COLAR  (Ctrl+Enter)"
-        self.btn_copy_stage.setText("✓ COPIADO! PODE COLAR COM CTRL+V")
-        QTimer.singleShot(1200, lambda: self.btn_copy_stage.setText(orig))
 
     def set_prompt_state(
         self,
@@ -260,14 +198,10 @@ class CleanPromptStageTab(QWidget):
             has_image=has_image,
             list_counts=list_counts,
         )
-        genome = self.canvas.update_state(**self._last_state_kwargs)
         self.html_card.setHtml(render_clean_html_card(prompt_text, mode, cleared))
         self.raw_view.setPlainText("" if cleared else prompt_text)
-        self.btn_copy_stage.setEnabled(not cleared and bool(prompt_text.strip()))
-        if not cleared:
-            self.stage_status_lbl.setText(
-                f"◈ {genome.rarity} · {genome.power_score} PWR · {len(genome.combos)} combo(s)"
-            )
+        words = len(prompt_text.split()) if not cleared else 0
+        self.stage_status_lbl.setText(f"{words} palavras · ~{int(words * 1.32)} tokens")
 
 
 class MicroseedsDesignTab(QWidget):

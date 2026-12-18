@@ -292,7 +292,7 @@ class GameNavDeck(QFrame):
         for idx in range(visible_slots):
             raw_title = (
                 self._tabs.tabText(idx)
-                .replace("MOTOR_HOME · 3D", "3D")
+                .replace("MOTOR_HOME", "Cockpit")
                 .replace("Palco & Copiar", "Palco")
             )
             short_title = raw_title if len(raw_title) <= 18 else (raw_title[:16] + "…")

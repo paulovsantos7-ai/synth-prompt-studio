@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QRadialGradient, QLinearGradient, QBrush
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -20,6 +20,8 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QPlainTextEdit,
+    QToolButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -174,9 +176,11 @@ class SynthRotaryKnob(QWidget):
         self._dragging = False
         self._drag_start_y = 0.0
         self._drag_start_val = self._value
-        self.setMinimumSize(102, 120)
-        self.setMaximumSize(134, 130)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setMinimumSize(78, 108)
+        self.setMaximumHeight(118)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(spec.label)
         self.setCursor(Qt.CursorShape.SizeVerCursor)
         self.setToolTip(
             f"{spec.label}: arraste para cima/baixo ou use a roda do mouse. Duplo clique reseta ({spec.default}%)."
@@ -223,69 +227,95 @@ class SynthRotaryKnob(QWidget):
         self.setValue(self._value + step)
         event.accept()
 
+    def apply_tokens(self, tokens: dict) -> None:
+        self._rack_tokens = dict(tokens)
+        self.update()
+
+    def keyPressEvent(self, event) -> None:
+        key = event.key()
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Right, Qt.Key.Key_Down, Qt.Key.Key_Left):
+            self.setValue(self.value() + (1 if key in (Qt.Key.Key_Up, Qt.Key.Key_Right) else -1))
+            event.accept()
+        elif key in (Qt.Key.Key_Home, Qt.Key.Key_End):
+            self.setValue(0 if key == Qt.Key.Key_Home else 100)
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-
-        w, h = self.width(), self.height()
-        # Placa escura de contraste para o knob se destacar em qualquer skin
-        p.setBrush(QColor("#0F172A"))
-        p.setPen(QPen(QColor("#334155"), 1.2))
-        p.drawRoundedRect(QRectF(2, 2, w - 4, h - 4), 10, 10)
-
-        cx = w / 2.0
-        dial_size = min(w - 22, 66)
-        cy = 23.0 + dial_size / 2.0
-        radius = dial_size / 2.0
-        arc_rect = QRectF(cx - radius, cy - radius, dial_size, dial_size)
-
-        # Rótulo superior nítido
-        f_title = QFont("DejaVu Sans", 9)
-        f_title.setBold(True)
-        p.setFont(f_title)
-        p.setPen(QColor("#F8FAFC"))
-        p.drawText(QRectF(2, 4, w - 4, 17), Qt.AlignmentFlag.AlignCenter, self.spec.label)
-
-        # Trilha de fundo (270 graus)
-        p.setPen(QPen(QColor("#334155"), 5.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawArc(arc_rect, 225 * 16, -270 * 16)
-
-        # Arco ativo colorido
-        ratio = self._value / 100.0
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        t = getattr(self, "_rack_tokens", {})
+        light = bool(t.get("is_light", False))
+        toon = t.get("id") == "poiesis"
+        fg = QColor(t.get("text", "#e4e8e5"))
+        muted = QColor(t.get("muted", "#a5b1b3"))
         accent = QColor(self.spec.color)
-        if ratio > 0:
-            p.setPen(QPen(accent, 6.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawArc(arc_rect, 225 * 16, int(-ratio * 270 * 16))
-
-        # Corpo central de alto contraste
-        inner_r = radius - 7.5
-        p.setBrush(QColor("#1E293B"))
-        p.setPen(QPen(QColor("#94A3B8"), 1.4))
-        p.drawEllipse(QPointF(cx, cy), inner_r, inner_r)
-
-        # Ponteiro indicador
-        deg = 225.0 - (ratio * 270.0)
-        rad = math.radians(deg)
-        px = cx + (inner_r - 3.0) * math.cos(rad)
-        py = cy - (inner_r - 3.0) * math.sin(rad)
-        p.setPen(QPen(accent, 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(cx, cy), QPointF(px, py))
-
-        # Valor percentual bem legível no centro
-        f_val = QFont("DejaVu Sans Mono", 10)
-        f_val.setBold(True)
-        p.setFont(f_val)
-        p.setPen(QColor("#FFFFFF"))
-        p.drawText(QRectF(cx - 22, cy - 10, 44, 20), Qt.AlignmentFlag.AlignCenter, f"{self._value}")
-
-        # Nível qualitativo inferior
-        f_lvl = QFont("DejaVu Sans", 8)
-        f_lvl.setBold(True)
-        p.setFont(f_lvl)
-        p.setPen(accent)
-        p.drawText(QRectF(2, h - 22, w - 4, 18), Qt.AlignmentFlag.AlignCenter, self.level_label())
+        # Preserve channel identity, but keep the accent legible on paper.
+        if light:
+            accent = accent.darker(185)
+        w, h = self.width(), self.height()
+        cx, cy = w / 2.0, h * .48
+        r = max(8., min((w - 16.) / 2., (h - 48.) / 2., 35.))
+        rect = QRectF(cx-r, cy-r, 2*r, 2*r)
+        ratio = self.value()/100.
+        def point(rad, a):
+            ang = math.radians(a)
+            return QPointF(cx+rad*math.cos(ang), cy-rad*math.sin(ang))
+        def ring(rad, fill, edge=None, width=1.):
+            p.setBrush(QBrush(fill))
+            p.setPen(QPen(edge, width) if edge is not None else Qt.PenStyle.NoPen)
+            p.drawEllipse(QPointF(cx, cy), rad, rad)
+        # Fixed 270-degree scale, thin track and luminous active segment.
+        track = QColor("#bcb7ad" if light else "#3c464a")
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(track, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        p.drawArc(rect, 225*16, -270*16)
+        if ratio:
+            if not light:
+                glow = QColor(accent); glow.setAlpha(32)
+                p.setPen(QPen(glow, 7.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+                p.drawArc(rect, 225*16, int(-270*16*ratio))
+            p.setPen(QPen(accent, 3.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            p.drawArc(rect, 225*16, int(-270*16*ratio))
+        for i in range(11):
+            a = 225 - 27*i
+            p.setPen(QPen(muted, 1.2 if i % 5 == 0 else .7))
+            p.drawLine(point(r+3,a), point(r+(6 if i%5==0 else 4.5),a))
+        # Matte instrument cap: separate seat, bevel, face, center.
+        cap = r*.77
+        shade = QColor(0,0,0,70 if light else 135)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(shade)
+        p.drawEllipse(QPointF(cx+1.7,cy+2.8), cap+1.2,cap+1.2)
+        bevel = QLinearGradient(cx-cap,cy-cap,cx+cap,cy+cap)
+        for pos,color in ((0,"#8e8c84" if light else "#697177"),(.32,"#66645e" if light else "#42494e"),(.65,"#242421" if light else "#171b1e"),(1,"#4f4e49" if light else "#30383c")):
+            bevel.setColorAt(pos,QColor(color))
+        ring(cap,bevel,QColor("#343532" if light else "#0e1113"),1.)
+        face = QRadialGradient(QPointF(cx-cap*.25,cy-cap*.32),cap*1.55)
+        face.setColorAt(0,QColor("#62625d" if light else "#444a50"))
+        if toon:
+            face.setColorAt(.49,QColor("#3b444d")); face.setColorAt(.51,QColor("#2c323a"))
+        face.setColorAt(1,QColor("#252523" if light else "#1b2024"))
+        ring(cap*.87,face,QColor("#343635" if light else "#15191b"),1.)
+        ring(cap*.63,QColor("#2c2e2c" if light else "#252b30"),QColor("#555b5e"),.7)
+        a = 225-270*ratio
+        p.setPen(QPen(QColor("#101213"),4.,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        p.drawLine(point(cap*.72,a),point(cap*.91,a))
+        p.setPen(QPen(QColor("#f4f1e8"),2.,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        p.drawLine(point(cap*.72,a),point(cap*.91,a))
+        font = QFont("DejaVu Sans Mono", 10); font.setBold(True)
+        p.setFont(font); p.setPen(QColor("#f5f2e9"))
+        p.drawText(QRectF(cx-cap,cy-10,cap*2,20),Qt.AlignmentFlag.AlignCenter,str(self.value()))
+        if self.hasFocus():
+            p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(QPen(accent,1.))
+            p.drawEllipse(QPointF(cx,cy),r+7,r+7)
+        font = QFont("DejaVu Sans", 8); font.setBold(True); p.setFont(font); p.setPen(fg)
+        label = p.fontMetrics().elidedText(self.spec.label,Qt.TextElideMode.ElideRight,max(1,w-4))
+        p.drawText(QRectF(2,1,w-4,17),Qt.AlignmentFlag.AlignCenter,label)
+        font.setBold(False); p.setFont(font); p.setPen(accent)
+        label = p.fontMetrics().elidedText(self.level_label(),Qt.TextElideMode.ElideRight,max(1,w-4))
+        p.drawText(QRectF(2,h-19,w-4,17),Qt.AlignmentFlag.AlignCenter,label)
         p.end()
-
 
 class SeedSelectorBar(QFrame):
     """Substitui o QLineEdit 'Insira seu problema aqui' por seleção pura em 3 dropdowns + ações rápidas."""
@@ -360,7 +390,8 @@ class SeedSelectorBar(QFrame):
 
 
 class KnobsAndListsTab(QWidget):
-    """Aba principal tátil: Rack de 8 Knobs Rotativos + 4 Multi-Listas clicáveis (abuso de listas)."""
+    """Rack de operadores, tarefa explícita e listas."""
+    intentChanged = pyqtSignal()
 
     def __init__(
         self,
@@ -390,34 +421,64 @@ class KnobsAndListsTab(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
         root.setSpacing(8)
-
-        # --- RACK DE 8 KNOBS + PRESETS ---
+        self.setObjectName("modularRack")
+        self._rack_modules = []
         rack_frame = QFrame()
-        rack_frame.setObjectName("skinBar")
+        rack_frame.setObjectName("modularDrive")
         rv = QVBoxLayout(rack_frame)
-        rv.setContentsMargins(10, 6, 10, 6)
-        rv.setSpacing(6)
-
+        rv.setContentsMargins(10, 7, 10, 7)
+        rv.setSpacing(4)
         preset_row = QHBoxLayout()
-        title = QLabel("🎛️ RACK DE KNOBS SYNTH (arraste ou scroll — zero digitação):")
-        title.setStyleSheet("font-weight: 800;")
+        title = QLabel("DRIVE  /  08 OPERADORES")
+        title.setObjectName("rackHeading")
         preset_row.addWidget(title)
         preset_row.addStretch()
+        preset = QComboBox()
+        preset.setToolTip("Escolha um preset e clique Aplicar. Não altera os valores até confirmar.")
+        preset.addItem("Preset de operação…", "")
         for pid, (label, values) in KNOB_PRESETS.items():
-            btn = QPushButton(label)
-            btn.clicked.connect(lambda _=False, vals=values: self.apply_knob_values(vals))
-            preset_row.addWidget(btn)
+            preset.addItem(label, pid)
+        apply = QPushButton("Aplicar")
+        apply.setEnabled(False)
+        preset.currentIndexChanged.connect(lambda: apply.setEnabled(bool(preset.currentData())))
+        def apply_preset():
+            pid = preset.currentData()
+            if pid in KNOB_PRESETS:
+                self.apply_knob_values(KNOB_PRESETS[pid][1])
+                preset.setCurrentIndex(0)
+        apply.clicked.connect(apply_preset)
+        preset_row.addWidget(preset)
+        preset_row.addWidget(apply)
         rv.addLayout(preset_row)
-
         knobs_row = QHBoxLayout()
-        knobs_row.setSpacing(4)
+        knobs_row.setSpacing(3)
         for spec in KNOB_SPECS:
             knob = SynthRotaryKnob(spec)
             knob.valueChanged.connect(lambda _v: self.synthesize_to_seed())
             self.knobs[spec.key] = knob
-            knobs_row.addWidget(knob)
+            knobs_row.addWidget(knob, 1)
         rv.addLayout(knobs_row)
         root.addWidget(rack_frame)
+
+        intent_head = QHBoxLayout()
+        intent_title = QLabel("TAREFA / INTENT")
+        intent_title.setObjectName("rackHeading")
+        intent_head.addWidget(intent_title)
+        intent_head.addStretch()
+        self.intent_count = QLabel("0 caracteres")
+        intent_head.addWidget(self.intent_count)
+        paste_task = QPushButton("Colar tarefa")
+        paste_task.setToolTip("Substituir a tarefa pelo texto do clipboard, sem truncamento.")
+        intent_head.addWidget(paste_task)
+        root.addLayout(intent_head)
+        self.intent_edit = QPlainTextEdit()
+        self.intent_edit.setPlaceholderText('Ex.: Crie hello.py que imprima "Hello, World!". Cole ou digite a tarefa aqui.')
+        self.intent_edit.setMaximumHeight(90)
+        self.intent_edit.setMinimumHeight(54)
+        self.intent_edit.setAccessibleName("Tarefa explícita do operador")
+        self.intent_edit.textChanged.connect(self._on_intent_changed)
+        paste_task.clicked.connect(lambda: self.intent_edit.setPlainText(QApplication.clipboard().text()))
+        root.addWidget(self.intent_edit)
 
         # --- 4 COLUNAS DE LISTAS CLICÁVEIS (ABUSO DE LISTAS) ---
         lists_grid = QGridLayout()
@@ -460,50 +521,127 @@ class KnobsAndListsTab(QWidget):
 
         root.addLayout(lists_grid, 1)
 
-        # --- RODAPÉ: PRÉVIA SINTETIZADA (SOMENTE LEITURA) + AÇÕES ---
         foot = QFrame()
-        foot.setObjectName("skinBar")
-        fl = QHBoxLayout(foot)
-        fl.setContentsMargins(10, 6, 10, 6)
-        fl.setSpacing(8)
-
-        self.preview_lbl = QLabel("")
-        self.preview_lbl.setWordWrap(True)
-        self.preview_lbl.setStyleSheet("font-size: 13px; font-weight: 600; color: #F8FAFC;")
-        fl.addWidget(self.preview_lbl, 1)
-
-        btn_clip = QPushButton("📋 +Clipboard")
+        foot.setObjectName("modularFoot")
+        fv = QVBoxLayout(foot)
+        fv.setContentsMargins(8, 5, 8, 5)
+        fv.setSpacing(4)
+        fl = QHBoxLayout()
+        self._seed_summary = QLabel("Síntese")
+        self._seed_summary.setObjectName("rackSummary")
+        fl.addWidget(self._seed_summary, 1)
+        preview_toggle = QToolButton()
+        preview_toggle.setText("Prévia")
+        preview_toggle.setCheckable(True)
+        preview_toggle.setToolTip("Mostrar ou ocultar a síntese integral. O prompt final permanece na aba Saída.")
+        fl.addWidget(preview_toggle)
+        btn_clip = QPushButton("+ Contexto")
+        btn_clip.setToolTip("Contexto auxiliar legado (até 360 caracteres). Para a tarefa integral, use TAREFA / INTENT.")
         btn_clip.clicked.connect(self.pull_clipboard_context)
-        btn_clear_clip = QPushButton("✖ Limpar Clip")
+        btn_clear_clip = QPushButton("Limpar contexto")
         btn_clear_clip.clicked.connect(self.clear_clipboard_context)
-        btn_reset = QPushButton("↺ Reset Listas")
+        btn_reset = QPushButton("Reset listas")
         btn_reset.clicked.connect(self._reset_lists)
-        fl.addWidget(btn_clip)
-        fl.addWidget(btn_clear_clip)
-        fl.addWidget(btn_reset)
+        for btn in (btn_clip, btn_clear_clip, btn_reset):
+            fl.addWidget(btn)
+        fv.addLayout(fl)
+        self.preview_lbl = QPlainTextEdit()
+        self.preview_lbl.setReadOnly(True)
+        self.preview_lbl.setMaximumHeight(116)
+        self.preview_lbl.setObjectName("rackPreview")
+        self.preview_lbl.hide()
+        preview_toggle.toggled.connect(self.preview_lbl.setVisible)
+        fv.addWidget(self.preview_lbl)
         root.addWidget(foot)
+        self.apply_skin_tokens({})
 
     def _make_list_box(
         self, grid: QGridLayout, col: int, title: str, multi: bool
     ) -> QListWidget:
-        box = QWidget()
+        names = ("Objetivo", "Domínios", "Entregáveis", "Restrições")
+        box = QFrame()
+        box.setObjectName("rackModule")
         vl = QVBoxLayout(box)
-        vl.setContentsMargins(0, 0, 0, 0)
-        vl.setSpacing(4)
-        lbl = QLabel(title)
-        lbl.setStyleSheet("font-weight: 800;")
+        vl.setContentsMargins(7, 7, 7, 6)
+        vl.setSpacing(5)
+        head = QHBoxLayout()
+        lbl = QLabel(f"0{col+1}  /  {names[col].upper()}")
+        lbl.setObjectName("rackModuleHeading")
+        lbl.setToolTip(title)
+        count = QLabel("00")
+        count.setObjectName("rackCount")
+        count.setToolTip("Total de itens selecionados, inclusive os ocultos por filtro")
+        head.addWidget(lbl, 1)
+        head.addWidget(count)
+        vl.addLayout(head)
         lw = QListWidget()
-        lw.setAlternatingRowColors(True)
+        lw.setObjectName("rackList")
+        lw.setMinimumWidth(0)
+        lw.setWordWrap(True)
+        lw.setTextElideMode(Qt.TextElideMode.ElideNone)
+        lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lw.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        lw.setAlternatingRowColors(False)
+        lw.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection if multi else QAbstractItemView.SelectionMode.SingleSelection)
         if multi:
-            lw.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
             lw.itemSelectionChanged.connect(lambda: self.synthesize_to_seed())
         else:
-            lw.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
             lw.currentItemChanged.connect(lambda _c, _p: self.synthesize_to_seed())
-        vl.addWidget(lbl)
+        def refresh_count():
+            count.setText(f"{len(lw.selectedItems()):02d}")
+        lw.itemSelectionChanged.connect(refresh_count)
+        if col == 0:
+            search = QLineEdit()
+            search.setPlaceholderText("Filtrar objetivos…")
+            search.setClearButtonEnabled(True)
+            search.setToolTip("Filtra a exibição sem apagar a seleção.")
+            def filter_rows(text):
+                needle = text.casefold().strip()
+                for i in range(lw.count()):
+                    item = lw.item(i)
+                    item.setHidden(bool(needle and needle not in item.text().casefold() and needle not in str(item.data(Qt.ItemDataRole.UserRole) or "").casefold()))
+            search.textChanged.connect(filter_rows)
+            vl.addWidget(search)
         vl.addWidget(lw, 1)
         grid.addWidget(box, 0, col)
+        grid.setColumnStretch(col, 1)
+        self._rack_modules.append((box, lbl, count, lw))
         return lw
+
+    def apply_skin_tokens(self, tokens: dict) -> None:
+        # Local styles: only the modular rack, never the entire application.
+        t = dict(tokens)
+        light = bool(t.get("is_light", False))
+        toon = t.get("id") == "poiesis"
+        fg = t.get("text", "#e6e9e7")
+        muted = t.get("muted", "#aeb9ba")
+        border = "#c8c2b7" if light else "#394346"
+        base = "#e8e4db" if light else "#202629"
+        inset = "#f5f1e7" if light else "#171c1f"
+        accents = ("#45627f", "#34705d", "#835d25", "#923b58") if light else ("#91aee0", "#78c9ac", "#e4b878", "#d69bbf")
+        surfaces = ("#e2e7ea", "#e0e8df", "#eee5d5", "#eee0e5") if light else (("#263a51", "#25433d", "#45382a", "#493044") if toon else ("#253039", "#23332f", "#342e25", "#352b35"))
+        self.setStyleSheet(f"""
+            QFrame#modularDrive, QFrame#modularFoot {{ background:{base}; border:1px solid {border}; border-radius:5px; }}
+            QLabel#rackHeading {{ color:{fg}; font-size:11px; font-weight:700; }}
+            QLabel#rackSummary {{ color:{muted}; font-family:DejaVu Sans Mono; font-size:11px; }}
+            QPlainTextEdit#rackPreview {{ background:{inset}; color:{fg}; border:1px solid {border}; font-family:DejaVu Sans Mono; font-size:11px; }}
+        """)
+        for knob in self.knobs.values():
+            knob.apply_tokens(t)
+        for (box, lbl, count, lw), accent, surface in zip(self._rack_modules, accents, surfaces):
+            selected = "#d0d8d1" if light else "#3c4a4a"
+            # Make selection explicit via a rail plus distinct surface, not color alone.
+            box.setStyleSheet(f"""
+                QFrame#rackModule {{ background:{surface}; border:1px solid {border}; border-radius:5px; }}
+                QLabel#rackModuleHeading {{ color:{accent}; font-weight:700; font-size:11px; }}
+                QLabel#rackCount {{ color:{fg}; background:{inset}; padding:2px 5px; border-radius:3px; font-family:DejaVu Sans Mono; }}
+                QListWidget#rackList {{ background:{inset}; color:{fg}; border:none; border-radius:3px; outline:0; }}
+                QListWidget#rackList::item {{ color:{fg}; padding:5px 5px 5px 7px; border-left:3px solid transparent; }}
+                QListWidget#rackList::item:hover {{ background:{surface}; }}
+                QListWidget#rackList::item:selected {{ background:{selected}; color:{fg}; border-left:3px solid {accent}; font-weight:600; }}
+                QListWidget#rackList::item:focus {{ border-bottom:1px solid {accent}; }}
+                QLineEdit {{ background:{inset}; color:{fg}; border:1px solid {border}; padding:4px; }}
+            """)
 
     def _on_top_selector_changed(self) -> None:
         if self._syncing or self.selector_bar is None:
@@ -548,6 +686,7 @@ class KnobsAndListsTab(QWidget):
             "deliverables": [it.text() for it in self.list_deliverables.selectedItems()],
             "constraints": [it.text() for it in self.list_constraints.selectedItems()],
             "clipboard_ctx": self._clipboard_ctx,
+            "operator_intent": self.intent_edit.toPlainText(),
             "taxon_directive": self._taxon_directive,
             "epistemic_directive": self._epistemic_directive,
             "selector": {
@@ -602,6 +741,7 @@ class KnobsAndListsTab(QWidget):
                             it.setSelected(True)
 
             self._clipboard_ctx = str(state.get("clipboard_ctx", ""))
+            self.intent_edit.setPlainText(str(state.get("operator_intent", "")))
             if "taxon_directive" in state:
                 self._taxon_directive = str(state.get("taxon_directive", ""))
             if "epistemic_directive" in state:
@@ -615,6 +755,21 @@ class KnobsAndListsTab(QWidget):
             self.apply_knob_values(KNOB_PRESETS["paranoid"][1])
         else:
             self.apply_knob_values(KNOB_PRESETS["lazy_fast"][1])
+
+    def _on_intent_changed(self) -> None:
+        self.intent_count.setText(f"{len(self.intent_edit.toPlainText())} caracteres")
+        if not self._syncing:
+            self.synthesize_to_seed(auto_copy=False)
+            self.intentChanged.emit()
+
+    def clear_intent_silently(self) -> None:
+        self.intent_edit.blockSignals(True)
+        try:
+            self.intent_edit.clear()
+            self.intent_count.setText("0 caracteres")
+            self.studio._operator_intent = ""
+        finally:
+            self.intent_edit.blockSignals(False)
 
     def pull_clipboard_context(self) -> None:
         cb = QApplication.clipboard()
@@ -685,9 +840,12 @@ class KnobsAndListsTab(QWidget):
     def synthesize_to_seed(self, auto_copy: bool | None = None) -> None:
         if self._syncing:
             return
+        self.studio._operator_intent = self.intent_edit.toPlainText()
         self.studio._persona_knobs = tuple((key, knob.value()) for key, knob in self.knobs.items())
         text = self.build_synthesized_seed()
-        self.preview_lbl.setText(f"🎛️ Sintetizado: {text}")
+        if self.preview_lbl.toPlainText() != text:
+            self.preview_lbl.setPlainText(text)
+        self._seed_summary.setText(f"Síntese · {len(text.split())} palavras")
 
         seed_input = getattr(self.studio, "seed_input", None)
         if isinstance(seed_input, QLineEdit):

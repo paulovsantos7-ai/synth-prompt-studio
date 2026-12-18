@@ -39,6 +39,7 @@ from synth_prompt.system.dual_clipboard import (
 )
 from synth_prompt.core.lua_bridge import LuaMotorBridge
 from synth_prompt.ui.skin_engine import build_skin_bundle
+from synth_prompt.ui.aesthetica import (canonical_skin, studio_skins, polish_tokens, chrome_qss, build_studio_chrome)
 from synth_prompt.ui.skin_manager import (
     list_skins,
     load_skin_qss,
@@ -157,6 +158,9 @@ def launch_app(argv: list[str] | None = None) -> None:
     if early_rc is not None:
         raise SystemExit(early_rc)
 
+    from synth_prompt.system.runtime_diagnostics import install_capture, install_qt_capture
+    install_capture()
+    install_qt_capture()
     from PyQt6.QtCore import Qt, QTimer
     from PyQt6.QtGui import QIcon, QImage, QKeySequence, QShortcut
     from PyQt6.QtWidgets import (
@@ -214,10 +218,8 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._selected_perf: str = cli.perf or settings.perf_profile
             if self._selected_perf not in PERF_PROFILES:
                 self._selected_perf = "ultra_leve"
-            self._skins = list_skins()
-            self._selected_skin: str = cli.skin or settings.skin
-            if self._selected_skin not in self._skins and "cyber_glass" in self._skins:
-                self._selected_skin = "cyber_glass"
+            self._skins = studio_skins()
+            self._selected_skin: str = canonical_skin(cli.skin or settings.skin)
 
             self._active_taxon: TaxonSpec = (
                 self.registry.get(cli.taxon or self.v1_prefs.selected_taxon_id)
@@ -251,13 +253,34 @@ def launch_app(argv: list[str] | None = None) -> None:
 
             self.setObjectName("launcherShell")
             self.setWindowTitle(f"SYNTH-PROMPT v{APP_VERSION} // Articulador Taxonômico")
-            self.resize(1480, 920)
-            self.setMinimumSize(1040, 700)
+            screen = QApplication.primaryScreen()
+            if screen is not None:
+                area = screen.availableGeometry()
+                width, height = max(1, area.width()-32), max(1, area.height()-48)
+                self.setMinimumSize(min(1040,width), min(700,height))
+                self.resize(min(1480,width), min(920,height))
+            else:
+                self.resize(1480, 920)
+                self.setMinimumSize(1040, 700)
 
             root = QVBoxLayout(self)
             root.setContentsMargins(0, 0, 0, 0)
+            # GLOBAL_SHELL_V2: application chrome and diagnostics live outside page stack.
+            from PyQt6.QtWidgets import QSplitter
+            from synth_prompt.ui.runtime_console import RuntimeConsole
             self.stack = QStackedWidget()
-            root.addWidget(self.stack, 1)
+            self._global_splitter = QSplitter(Qt.Orientation.Vertical, self)
+            self._global_splitter.setChildrenCollapsible(False)
+            self._global_splitter.setHandleWidth(5)
+            self._global_splitter.addWidget(self.stack)
+            self.runtime_console = RuntimeConsole(self._global_splitter)
+            self._global_splitter.addWidget(self.runtime_console)
+            self._global_splitter.setStretchFactor(0, 1)
+            self._global_splitter.setStretchFactor(1, 0)
+            root.addWidget(self._global_splitter, 1)
+            self.runtime_console.show()
+            self._console_shortcut = QShortcut(QKeySequence("F12"), self)
+            self._console_shortcut.activated.connect(self._toggle_runtime_console)
 
             self._launcher_page = self._build_blue_taxonomic_launcher()
             self._studio_host = QWidget()
@@ -266,7 +289,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._studio_layout.setSpacing(6)
 
             self._top_bar = self._build_studio_topbar()
-            self._studio_layout.addWidget(self._top_bar)
+            root.insertWidget(0, self._top_bar)
 
             self.workspace_tabs = QTabWidget()
             self.workspace_tabs.setDocumentMode(True)
@@ -286,6 +309,13 @@ def launch_app(argv: list[str] | None = None) -> None:
             sc_save.activated.connect(lambda: self._save_project_dialog(save_as=False))
             sc_open = QShortcut(QKeySequence("Ctrl+O"), self)
             sc_open.activated.connect(self._open_project_dialog)
+
+            def sync_workspace_shortcuts(index):
+                for shortcut in (sc_copy, sc_copy2, sc_save):
+                    shortcut.setEnabled(index == 1)
+            self.stack.currentChanged.connect(sync_workspace_shortcuts)
+            sync_workspace_shortcuts(self.stack.currentIndex())
+            self._global_splitter.setSizes([max(1, self.height() - 220), 155])
 
             self._populate_taxonomy_tree(select_taxon_id=self._active_taxon.id)
             self._refresh_recent_projects_ui()
@@ -344,11 +374,11 @@ def launch_app(argv: list[str] | None = None) -> None:
             ctrl_row.addWidget(QLabel("Apresentação:"))
             self._ui_mode_group = QButtonGroup(self)
             self._ui_mode_group.setExclusive(True)
-            self.btn_mode_visual = QPushButton("✨ Visual (Generativo)")
+            self.btn_mode_visual = QPushButton("Visual")
             self.btn_mode_visual.setCheckable(True)
             self.btn_mode_visual.setChecked(self._ui_mode == "visual")
             self.btn_mode_visual.clicked.connect(lambda: self._set_ui_mode("visual"))
-            self.btn_mode_discreto = QPushButton("🕶️ Discreto (Stealth)")
+            self.btn_mode_discreto = QPushButton("Discreto")
             self.btn_mode_discreto.setCheckable(True)
             self.btn_mode_discreto.setChecked(self._ui_mode == "discreto")
             self.btn_mode_discreto.clicked.connect(lambda: self._set_ui_mode("discreto"))
@@ -379,7 +409,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             ctrl_row.addWidget(self.opacity_slider)
 
             ctrl_row.addStretch()
-            ctrl_row.addWidget(QLabel("Skin:"))
+            ctrl_row.addWidget(QLabel("Aparência:"))
             self.launcher_skin_combo = QComboBox()
             for sid, desc in self._skins.items():
                 self.launcher_skin_combo.addItem(desc.name, sid)
@@ -457,8 +487,8 @@ def launch_app(argv: list[str] | None = None) -> None:
             nav_bar.addWidget(self.btn_mode_inventory)
             nav_bar.addWidget(self.btn_mode_tree)
             nav_bar.addStretch(1)
-            nav_bar.addWidget(self.btn_open_tutorial)
-            nav_bar.addWidget(self.btn_open_manual)
+            self.btn_open_tutorial.hide()
+            self.btn_open_manual.hide()
             nav_lay.addLayout(nav_bar)
 
             self.nav_stack = QStackedWidget()
@@ -570,6 +600,9 @@ def launch_app(argv: list[str] | None = None) -> None:
             bh.addWidget(self.zip_status_lbl, 1)
             vbox.addWidget(bot_glass)
 
+            from synth_prompt.ui import holy_grail_taxonomy as hg  # SYNTH_HOLY_GRAIL_V1
+            if hg.enabled():
+                hg.mount(self,page,vbox,top_glass,hdr_row,title,sub,proj_glass,mid_glass,nav_lay,nav_bar,tax_split,tcv,bot_glass,bh,btn_import_zip,btn_export_zip,btn_inquisitor,btn_proj_recent)
             return page
 
         def _make_tax_col(self, grid: QGridLayout, col: int, title: str) -> QListWidget:
@@ -732,6 +765,9 @@ def launch_app(argv: list[str] | None = None) -> None:
                     else "Carregue a família para abrir a persona"
                 )
 
+            from synth_prompt.ui.holy_grail_taxonomy import update_detail
+            update_detail(self)
+
         def _on_tree_taxon_selected(self, spec: TaxonSpec) -> None:
             if spec is None:
                 return
@@ -757,6 +793,9 @@ def launch_app(argv: list[str] | None = None) -> None:
                 f"Abrir no Estúdio: {spec.archetype}" if loaded
                 else "Carregue a família para abrir a persona"
             )
+
+            from synth_prompt.ui.holy_grail_taxonomy import update_detail
+            update_detail(self,spec)
 
         def _open_inquisitor_direct(self) -> None:
             from PyQt6.QtWidgets import QDialog, QVBoxLayout
@@ -836,68 +875,22 @@ def launch_app(argv: list[str] | None = None) -> None:
         # ====================================================================
         # BARRA SUPERIOR & DOCK INFERIOR DO STUDIO MODULAR
         # ====================================================================
+        def _toggle_runtime_console(self) -> None:
+            opening = self.runtime_console.isHidden()
+            self.runtime_console.setVisible(opening)
+            if opening and self._global_splitter.sizes()[1] < 110:
+                self._global_splitter.setSizes([max(1, self._global_splitter.height() - 155), 155])
+
+        def _show_cockpit(self) -> None:
+            # Resume an existing workspace without reinitializing the persona.
+            if self.studio is None or not hasattr(self, "_motor_home_tab") or self.workspace_tabs.count() == 0:
+                self._launch_selected_taxon()
+            if self.workspace_tabs.count() and hasattr(self, "_motor_home_tab"):
+                self.stack.setCurrentIndex(1)
+                self.workspace_tabs.setCurrentWidget(self._motor_home_tab)
+
         def _build_studio_topbar(self) -> QFrame:
-            bar = QFrame()
-            bar.setObjectName("skinBar")
-            hl = QHBoxLayout(bar)
-            hl.setContentsMargins(10, 5, 10, 5)
-            hl.setSpacing(8)
-
-            btn_menu = QPushButton("🧬 Taxonomia")
-            btn_menu.setToolTip("Voltar ao Menu Translúcido Azul para trocar de Arquétipo/Táxon ou Módulos .zip")
-            btn_menu.clicked.connect(lambda: self.stack.setCurrentIndex(0))
-
-            self.top_taxon_lbl = QLabel("☄️ Destruidor de Mundos")
-            self.top_taxon_lbl.setObjectName("topTaxonBadge")
-
-            self.btn_studio_ui_mode = QPushButton("✨ Visual")
-            self.btn_studio_ui_mode.setCheckable(True)
-            self.btn_studio_ui_mode.setChecked(self._ui_mode == "visual")
-            self.btn_studio_ui_mode.clicked.connect(self._toggle_studio_ui_mode)
-
-            self.btn_all_modules = QPushButton("📦 Todos Módulos")
-            self.btn_all_modules.setCheckable(True)
-            self.btn_all_modules.setToolTip("Mostrar ou ocultar módulos extras fora do escopo do táxon atual")
-            self.btn_all_modules.toggled.connect(self._on_toggle_all_modules)
-
-            self.top_hud_combo = QComboBox()
-            for hid, hlbl in (("compacto", "🔹 HUD P"), ("padrao", "🔷 HUD M"), ("expandido", "💠 HUD G")):
-                self.top_hud_combo.addItem(hlbl, hid)
-            self.top_hud_combo.currentIndexChanged.connect(self._on_top_hud_changed)
-
-            self.top_skin_combo = QComboBox()
-            for sid, desc in self._skins.items():
-                self.top_skin_combo.addItem(desc.name, sid)
-            self.top_skin_combo.currentIndexChanged.connect(self._on_top_skin_changed)
-
-            btn_save_p = QPushButton("💾 Salvar")
-            btn_save_p.setToolTip("Salvar Projeto (.synthproj) — Ctrl+S")
-            btn_save_p.clicked.connect(lambda: self._save_project_dialog(save_as=False))
-            btn_save_as = QPushButton("📄 Salvar Como")
-            btn_save_as.clicked.connect(lambda: self._save_project_dialog(save_as=True))
-            btn_open_p = QPushButton("📂 Abrir")
-            btn_open_p.setToolTip("Carregar Projeto (.synthproj / .json) — Ctrl+O")
-            btn_open_p.clicked.connect(self._open_project_dialog)
-            btn_cp = QPushButton("🔖 SavePoint")
-            btn_cp.setToolTip("Criar checkpoint nomeado dentro do projeto atual")
-            btn_cp.clicked.connect(self._create_checkpoint_dialog)
-            btn_atlas = QPushButton("📚 Atlas")
-            btn_atlas.setToolTip("Abrir mapa visual Estúdio ↔ Bibliotecas ↔ Agentes ↔ Projeto")
-            btn_atlas.clicked.connect(self._focus_atlas_tab)
-
-            hl.addWidget(btn_menu)
-            hl.addWidget(self.top_taxon_lbl)
-            hl.addWidget(btn_save_p)
-            hl.addWidget(btn_save_as)
-            hl.addWidget(btn_open_p)
-            hl.addWidget(btn_cp)
-            hl.addWidget(btn_atlas)
-            hl.addStretch()
-            hl.addWidget(self.btn_studio_ui_mode)
-            hl.addWidget(self.btn_all_modules)
-            hl.addWidget(self.top_hud_combo)
-            hl.addWidget(self.top_skin_combo)
-            return bar
+            return build_studio_chrome(self)
 
         def _build_bottom_dock(self) -> QFrame:
             dock = QFrame()
@@ -912,7 +905,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             btn_go_motor = QPushButton("🛰️ MOTOR_HOME")
             btn_go_motor.clicked.connect(lambda: self.workspace_tabs.setCurrentIndex(0))
 
-            btn_go_stage = QPushButton("✨ Palco")
+            btn_go_stage = QPushButton("📄 Saída")
             btn_go_stage.clicked.connect(lambda: self.workspace_tabs.setCurrentIndex(1) if self.workspace_tabs.count() > 1 else None)
 
             btn_clear = QPushButton("🧹 Limpar")
@@ -960,6 +953,7 @@ def launch_app(argv: list[str] | None = None) -> None:
                 selector_bar=self._stage_tab.selector_bar,
                 parent=self.workspace_tabs,
             )
+            self._knobs_tab.intentChanged.connect(self._mark_project_dirty)
             self._microseeds_tab = MicroseedsDesignTab(
                 on_apply_text=self._apply_text_to_seed,
                 parent=self.workspace_tabs,
@@ -1045,8 +1039,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 spec_label = f"{taxon.icon} {taxon.archetype}"
 
             catalog = [
-                ("motor_home", self._motor_home_tab, "🛰️ MOTOR_HOME · 3D"),
-                ("stage", self._stage_tab, "✨ Palco & Copiar"),
+                ("motor_home", self._motor_home_tab, "🛰️ MOTOR_HOME"),
+                ("stage", self._stage_tab, "📄 Saída"),
                 ("specialized", self._specialized_tab, spec_label),
                 ("knobs", self._knobs_tab, "🎛️ Knobs & Listas"),
                 ("epistemic", self._epistemic_tab, "🧪 Motor Epistêmico & Atlas"),
@@ -1158,6 +1152,9 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._update_window_title()
             self._sync_stage_from_studio()
             self.stack.setCurrentIndex(1)
+            self.workspace_tabs.setCurrentWidget(self._motor_home_tab)
+            self._motor_home_tab.toggle_drawer("left", True)
+            self._motor_home_tab.toggle_drawer("right", True)
 
         # --- Modo Visual vs. Discreto & Tamanho dos HUDs ---
         def _set_ui_mode(self, mode: str) -> None:
@@ -1165,7 +1162,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.btn_mode_visual.setChecked(mode == "visual")
             self.btn_mode_discreto.setChecked(mode == "discreto")
             self.btn_studio_ui_mode.setChecked(mode == "visual")
-            self.btn_studio_ui_mode.setText("✨ Visual" if mode == "visual" else "🕶️ Discreto")
+            self.btn_studio_ui_mode.setText("Modo visual")
             self._persist_all_prefs()
             self._apply_ui_mode_to_stage()
             self._refresh_motor_home()
@@ -1174,15 +1171,8 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._set_ui_mode("visual" if self.btn_studio_ui_mode.isChecked() else "discreto")
 
         def _apply_ui_mode_to_stage(self) -> None:
-            if not hasattr(self, "_stage_tab"):
-                return
-            if self._ui_mode == "discreto":
-                self._stage_tab.sync_fps_preset(0)
-                self._stage_tab.view_stack.setCurrentIndex(1)  # Cartão Limpo sem distração
-            else:
-                ms = 16 if self._selected_perf == "alta_perf" else 33
-                self._stage_tab.sync_fps_preset(ms)
-                self._stage_tab.view_stack.setCurrentIndex(0)  # Palco Generativo
+            # Output is static in both UI modes; preserve selected output view.
+            pass
 
         def _on_launcher_hud_changed(self) -> None:
             hid = str(self.launcher_hud_combo.currentData() or "padrao")
@@ -1208,6 +1198,11 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._mounted_all_tabs = bool(checked)
             self._mount_tabs_for_taxon(self._active_taxon, show_all=self._mounted_all_tabs)
             self._sync_stage_from_studio()
+
+        def _focus_intent_editor(self) -> None:
+            self._focus_knobs_tab()
+            if hasattr(self, "_knobs_tab"):
+                self._knobs_tab.intent_edit.setFocus()
 
         def _focus_knobs_tab(self) -> None:
             if not hasattr(self, "_knobs_tab"):
@@ -1260,6 +1255,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 if self._active_taxon.archetype in ("Destruidor de Mundos", "Cético Extremista", "Prompt Destroyer")
                 else "lazy_boy"
             )
+            if hasattr(self, "_motor_home_tab"):
+                self._motor_home_tab.set_prompt_preview(raw_text)
             self._stage_tab.set_prompt_state(
                 prompt_text=raw_text,
                 mode=genome_mode,
@@ -1277,7 +1274,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             words = len(raw_text.split()) if raw_text.strip() else 0
             tokens = int(words * 1.32)
             if self._prompt_cleared or not raw_text.strip():
-                self.dock_status_lbl.setText("🧹 Palco limpo — selecione no módulo do táxon ou nos knobs.")
+                self.dock_status_lbl.setText("🧹 Prompt limpo — selecione no módulo do táxon ou nos knobs.")
                 self.btn_dock_copy.setEnabled(False)
             else:
                 self.dock_status_lbl.setText(
@@ -1313,6 +1310,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._active_stack_badge = ""
             if hasattr(self, "_knobs_tab"):
                 self._knobs_tab._clipboard_ctx = ""
+                self._knobs_tab.clear_intent_silently()
             if self.studio is not None:
                 if hasattr(self.studio, "seed_input"):
                     self.studio.seed_input.blockSignals(True)
@@ -1325,6 +1323,45 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._sync_stage_from_studio()
             if hasattr(self, "_stage_tab"):
                 self._stage_tab.stage_status_lbl.setText("🧹 Prompt limpo.")
+
+        def _export_synth_job(self, execute: bool = False, portable: bool = False) -> None:
+            from synth_prompt.core.synth_job import export_job, export_text_job
+            from datetime import datetime
+            if self.studio is None or self._prompt_cleared:
+                QMessageBox.information(self, "SYNTH JOB", "Selecione uma persona e compile um prompt primeiro.")
+                return
+            if execute:
+                task = getattr(self.studio, "_operator_intent", "")
+                if not task.strip():
+                    QMessageBox.information(self, "SYNTH JOB", "Digite uma tarefa explícita antes de exportar um JOB de execução.")
+                    self._focus_intent_editor()
+                    return
+                self.studio.recompile_prompt(auto_copy=False)
+            # Audit export preserves the displayed snapshot; execution recompiles the current task.
+            text = self._get_stage_prompt_text()
+            if not text.strip():
+                QMessageBox.information(self, "SYNTH JOB", "O prompt está vazio.")
+                return
+            suffix = ".txt" if portable else ".zip"
+            name = "SYNTH_JOB_" + datetime.now().strftime("%Y%m%d_%H%M%S") + suffix
+            path, _ = QFileDialog.getSaveFileName(self, "Exportar JOB — inclui o texto integral do prompt", str(Path.home() / "Downloads" / name), f"SYNTH JOB (*{suffix})")
+            if not path:
+                return
+            if not path.lower().endswith(suffix):
+                path += suffix
+                if Path(path).exists():
+                    if QMessageBox.question(self, "Substituir arquivo?", path) != QMessageBox.StandardButton.Yes:
+                        return
+            try:
+                exporter = export_text_job if portable else export_job
+                manifest = exporter(path, text, persona_id=self._active_taxon.id, target="llm_execute" if execute else "llm_audit")
+            except Exception as exc:
+                QMessageBox.critical(self, "Falha na exportação", str(exc))
+                return
+            msg = f"JOB exportado: {manifest['instruction_count']} instruções · {manifest['format']}"
+            self.dock_status_lbl.setText(msg)
+            print(f"[SYNTH_JOB] {msg}; id={manifest['job_id'][:12]}", flush=True)
+            QMessageBox.information(self, "SYNTH JOB", f"{msg}\n\n{path}\n\nO JOB inclui o prompt integral. Revise dados sensíveis antes de enviá-lo à IA.")
 
         def _copy_final_prompt(self) -> None:
             if self.studio is None or self._prompt_cleared:
@@ -1584,9 +1621,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._hud_size = str(snap.get("hud_size", self._hud_size))
             self._font_scale_pct = hud_scale_from_size(self._hud_size)
             self._opacity_pct = max(82, min(100, int(snap.get("window_opacity", self._opacity_pct))))
-            self._selected_skin = str(snap.get("skin", self._selected_skin))
-            if self._selected_skin not in self._skins:
-                self._selected_skin = "cyber_glass" if "cyber_glass" in self._skins else next(iter(self._skins))
+            self._selected_skin = canonical_skin(str(snap.get("skin", self._selected_skin)))
             self._selected_perf = str(snap.get("perf_profile", self._selected_perf))
             self._mounted_all_tabs = bool(snap.get("mounted_all_tabs", False))
             self.btn_all_modules.blockSignals(True)
@@ -1898,14 +1933,10 @@ def launch_app(argv: list[str] | None = None) -> None:
                     cb.setText(report_text.strip())
 
         def _style_top_taxon_badge(self) -> None:
-            bg = self._skin_tokens.get("surface", "#0E254C")
-            fg = self._skin_tokens.get("text", "#FFFFFF")
-            self.top_taxon_lbl.setStyleSheet(
-                f"font-weight: 900; color: {fg}; background: {bg}; "
-                f"border: 1px solid {self._skin_tokens.get('border', '#38BDF8')}; "
-                f"border-left: 4px solid {self._active_taxon.accent_color}; "
-                f"border-radius: 6px; padding: 3px 10px;"
-            )
+            # SYNTH_HG_POLISH_V3
+            self.top_taxon_lbl.setText("Ativa: " + self._active_taxon.archetype)
+            self.top_taxon_lbl.setToolTip(f"{self._active_taxon.archetype} — {self._active_taxon.species_name}")
+            self.top_taxon_lbl.setStyleSheet("font-weight: 600; padding: 2px 8px; border: none; background: transparent;")
 
         def _set_high_contrast(self, enabled: bool) -> None:
             self._high_contrast = bool(enabled)
@@ -2039,6 +2070,9 @@ def launch_app(argv: list[str] | None = None) -> None:
                 load_skin_qss_fn=load_skin_qss,
                 skins_map=self._skins,
             )
+            tokens = polish_tokens(tokens)
+            from synth_prompt.ui.control_surface import control_qss
+            full_qss += "\n" + chrome_qss(tokens) + "\n" + control_qss(tokens)
             self._skin_tokens = tokens
 
             from synth_prompt.ui.oklch_skin_engine import build_qpalette, repolish_tree
@@ -2067,6 +2101,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 spec = self._preview_taxon
                 c_col = tokens.get("accent", spec.accent_color) if tokens.get("is_light") else spec.accent_color
                 self.card_title.setStyleSheet(f"font-size: 16px; font-weight: 900; color: {c_col};")
+            from synth_prompt.ui.holy_grail_taxonomy import apply_theme
+            apply_theme(self,tokens)
             if hasattr(self, "top_taxon_lbl"):
                 self._style_top_taxon_badge()
             if hasattr(self, "_game_deck"):
@@ -2079,6 +2115,8 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self.archetype_inventory.apply_skin_tokens(tokens)
             if hasattr(self, "_standalone_inquisitor_tab") and self._standalone_inquisitor_tab is not None:
                 self._standalone_inquisitor_tab.apply_skin_tokens(tokens)
+            if hasattr(self, "_knobs_tab"):
+                self._knobs_tab.apply_skin_tokens(tokens)
             if hasattr(self, "_motor_home_tab"):
                 self._motor_home_tab.apply_skin_tokens(tokens, skin_id)
                 self._refresh_motor_home()
@@ -2094,8 +2132,7 @@ def launch_app(argv: list[str] | None = None) -> None:
     if args.mode is not None:
         settings.mode = args.mode
     shell = SynthPromptShell(settings=settings, cli=args)
-    shell.show()
+    shell.showFullScreen()  # SYNTH_STARTUP_V1
     shell.raise_()
     shell.activateWindow()
-    QTimer.singleShot(180, shell._maybe_show_welcome_tutorial)
     sys.exit(app.exec())

@@ -377,6 +377,9 @@ class ArchetypeSlotCard(QFrame):
         self._apply_style()
 
     def _apply_style(self) -> None:
+        from synth_prompt.ui.holy_grail_taxonomy import enabled,style_card
+        if enabled():
+            style_card(self); return
         t = self._tokens
         is_light = bool(t.get("is_light", False))
         bg_deep = str(t.get("bg_deep") or t.get("bg", "#0F172A"))
@@ -570,12 +573,26 @@ class ArchetypeInventoryWidget(QWidget):
         self._cat_layout = QHBoxLayout()
         self._cat_layout.setSpacing(6)
         self._cat_buttons: dict[str, QPushButton] = {}
-        root.addLayout(self._cat_layout)
+        from synth_prompt.ui.holy_grail_taxonomy import enabled  # SYNTH_HOLY_GRAIL_V1
+        if enabled():
+            self._hg_category_host = QWidget()
+            self._hg_category_host.setLayout(self._cat_layout)
+            root.addWidget(self._hg_category_host)
+        else:
+            root.addLayout(self._cat_layout)
 
         self._chip_layout = QHBoxLayout()
         self._chip_layout.setSpacing(5)
         self._chip_buttons: list[QPushButton] = []
-        root.addLayout(self._chip_layout)
+        if enabled():
+            chip_host=QWidget();chip_host.setLayout(self._chip_layout)
+            chip_scroll=QScrollArea();chip_scroll.setWidgetResizable(True)
+            chip_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            chip_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            chip_scroll.setFixedHeight(45);chip_scroll.setWidget(chip_host)
+            root.addWidget(chip_scroll)
+        else:
+            root.addLayout(self._chip_layout)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -679,17 +696,24 @@ class ArchetypeInventoryWidget(QWidget):
         elif self._records:
             self.select_taxon_by_id(str(getattr(self._records[0], "id", "")))
 
+    # SYNTH_HG_POLISH_V3
     def _rebuild_category_tabs(self) -> None:
+        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled
         self._clear_layout(self._cat_layout)
         self._cat_buttons.clear()
 
         counts: dict[str, int] = {}
         for spec in self._records:
             k = str(getattr(spec, "kingdom", "Geral"))
+            if hg_enabled(): k = _short_kingdom(k)[1]
             counts[k] = counts.get(k, 0) + 1
 
         def _add_tab(key: str, label: str) -> None:
+            from synth_prompt.ui.holy_grail_taxonomy import enabled
+            if enabled():
+                label=label.split(' ',1)[-1]
             btn = QPushButton(label)
+            if enabled():btn.setObjectName('hgNav')
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _=False, k=key: self._select_kingdom(k))
@@ -699,7 +723,7 @@ class ArchetypeInventoryWidget(QWidget):
         _add_tab("__ALL__", f"✦ Todas ({len(self._records)})")
         for k, n in counts.items():
             icon, short = _short_kingdom(k)
-            _add_tab(k, f"{icon} {short} ({n})")
+            _add_tab(k, f"{icon} {k if hg_enabled() else short} ({n})")
         self._cat_layout.addStretch(1)
         self._sync_cat_buttons()
 
@@ -731,6 +755,8 @@ class ArchetypeInventoryWidget(QWidget):
 
     def _select_kingdom(self, key: str) -> None:
         self._active_kingdom = key
+        if hasattr(self,'_hg_shell'):
+            self._hg_shell._set_nav_mode(0)
         self._sync_cat_buttons()
         self._apply_filters()
 
@@ -741,12 +767,15 @@ class ArchetypeInventoryWidget(QWidget):
             btn.blockSignals(False)
 
     def _apply_filters(self) -> None:
+        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled
         q = _fold(self.search_edit.text()).strip()
         tokens = q.split() if q else []
         visible: list[str] = []
         for spec in self._records:
             sid = str(getattr(spec, "id", ""))
-            if self._active_kingdom != "__ALL__" and str(getattr(spec, "kingdom", "")) != self._active_kingdom:
+            kingdom = str(getattr(spec, "kingdom", ""))
+            if hg_enabled(): kingdom = _short_kingdom(kingdom)[1]
+            if self._active_kingdom != "__ALL__" and kingdom != self._active_kingdom:
                 continue
             if tokens:
                 blob = self._search_blob(spec)
@@ -755,19 +784,25 @@ class ArchetypeInventoryWidget(QWidget):
             visible.append(sid)
 
         self._visible_ids = visible
-        self.count_lbl.setText(f"{len(visible)} / {len(self._records)}")
+        self.count_lbl.setText(f"{len(visible)} / {len(self._cards) if hg_enabled() else len(self._records)}")
         self.empty_frame.setVisible(len(visible) == 0 and len(self._records) > 0)
         self._relayout_grid(force=True)
 
     def _calc_cols(self) -> int:
+        from synth_prompt.ui.holy_grail_taxonomy import enabled
+        if enabled():
+            return max(1,min(4,(self.scroll.viewport().width()-6+10)//(190+10)))
         w = max(340, self.scroll.viewport().width())
         return max(2, min(6, w // 178))
 
     def _relayout_grid(self, *, force: bool = False) -> None:
         cols = self._calc_cols()
+        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled, CARD_WIDTH
+        width = max(1,min(CARD_WIDTH,(self.scroll.viewport().width()-6-10*(cols-1))//cols))
         if not force and cols == self._last_cols:
-            return
+            if not hg_enabled() or getattr(self,"_hg_card_width",None)==width:return
         self._last_cols = cols
+        self._hg_card_width=width
 
         while self.grid.count():
             item = self.grid.takeAt(0)
@@ -780,7 +815,8 @@ class ArchetypeInventoryWidget(QWidget):
             if card is None:
                 continue
             r, c = divmod(idx, cols)
-            self.grid.addWidget(card, r, c)
+            if hg_enabled():card.setFixedWidth(width)
+            self.grid.addWidget(card, r, c, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop) if hg_enabled() else self.grid.addWidget(card, r, c)
             card.show()
 
     def hideEvent(self, event):  # noqa: N802

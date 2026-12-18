@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -27,7 +28,7 @@ from synth_prompt.ui.analog_controls import (
     SkinSwatchBar,
     ToggleSwitch,
 )
-from synth_prompt.ui.attr_map_3d import AttrMap3DWidget
+from synth_prompt.ui.spectral_field import SpectralField
 
 KNOB_ORDER: tuple[str, ...] = (
     "rigor", "listas", "densidade", "critica",
@@ -47,7 +48,7 @@ FALLBACK_KNOB_LABELS: dict[str, tuple[str, str]] = {
 
 
 class MotorHomeTab(QWidget):
-    """Cockpit estilo Game: abre limpo no 3D e revela racks sob demanda (F1/F2/F3) geridos por ui_state.lua."""
+    """Cockpit de instrumentos com espectro responsivo e painéis laterais."""
 
     def __init__(
         self,
@@ -75,8 +76,8 @@ class MotorHomeTab(QWidget):
         self._rng = random.Random()
 
         # Estado de Progressive Disclosure (inicia LIMPO no boot!)
-        self._left_open = False
-        self._right_open = False
+        self._left_open = True
+        self._right_open = True
         self._top_tools_open = False
         self._focus_mode = False
         self._last_toggled = "none"
@@ -111,24 +112,13 @@ class MotorHomeTab(QWidget):
         self.btn_left_drawer.clicked.connect(lambda ch: self.toggle_drawer("left", ch))
         sh.addWidget(self.btn_left_drawer)
 
-        self.mode_switch = SegmentedSelectorSwitch(
-            [("cristal", "💎 Cristal"), ("torre", "🏛️ Torre"), ("radar", "📡 Radar")],
-            "cristal",
-        )
-        self.mode_switch.currentChanged.connect(lambda mid: self.viewport_3d.set_mode(mid))
-        sh.addWidget(self.mode_switch)
-
-        self.btn_top_tools = QPushButton("🎨 Câmera & Skin (F3)")
+        self.btn_top_tools = QPushButton("Aparência (F3)")
         self.btn_top_tools.setCheckable(True)
-        self.btn_top_tools.setToolTip("Abrir/fechar controles de órbita 3D e seletor de skins (F3)")
+        self.btn_top_tools.setToolTip("Abrir/fechar seletor de aparência (F3)")
         self.btn_top_tools.clicked.connect(lambda ch: self.toggle_drawer("top", ch))
         sh.addWidget(self.btn_top_tools)
 
         sh.addStretch(1)
-
-        self.budget_lbl = QLabel("HUD: 6 controles")
-        self.budget_lbl.setObjectName("launcherMuted")
-        sh.addWidget(self.budget_lbl)
 
         self.btn_right_drawer = QPushButton("🎚️ Lentes [0/6] (F2)")
         self.btn_right_drawer.setCheckable(True)
@@ -137,25 +127,13 @@ class MotorHomeTab(QWidget):
         sh.addWidget(self.btn_right_drawer)
         root.addWidget(strip)
 
-        # --- Gaveta Superior Colapsável (Câmera 3D + Skins) ---
+        # --- Gaveta Superior Colapsável (Aparência) ---
         self.top_tools_bar = QFrame()
         self.top_tools_bar.setObjectName("motorCard")
         th = QHBoxLayout(self.top_tools_bar)
         th.setContentsMargins(10, 5, 10, 5)
         th.setSpacing(10)
 
-        self.sw_orbit = ToggleSwitch("Órbita 3D", True)
-        self.sw_orbit.toggled.connect(lambda v: self.viewport_3d.set_options(auto_orbit=v))
-        self.sw_labels = ToggleSwitch("Rótulos 3D", True)
-        self.sw_labels.toggled.connect(lambda v: self.viewport_3d.set_options(show_labels=v))
-        self.sw_ghost = ToggleSwitch("Baseline Táxon", True)
-        self.sw_ghost.toggled.connect(lambda v: self.viewport_3d.set_options(show_ghost=v))
-        self.sw_particles = ToggleSwitch("Pulso Fluxo", True)
-        self.sw_particles.toggled.connect(lambda v: self.viewport_3d.set_options(show_particles=v))
-        th.addWidget(self.sw_orbit)
-        th.addWidget(self.sw_labels)
-        th.addWidget(self.sw_ghost)
-        th.addWidget(self.sw_particles)
         th.addStretch(1)
 
         btn_prev_skin = QPushButton("◀")
@@ -181,13 +159,14 @@ class MotorHomeTab(QWidget):
         self.top_tools_bar.setVisible(False)
         root.addWidget(self.top_tools_bar)
 
-        # --- Corpo Principal: Drawer Esquerdo | Viewport 3D Hero | Drawer Direito ---
+        # --- Corpo Principal: Drawer Esquerdo | Espectro | Drawer Direito ---
         body = QHBoxLayout()
         body.setSpacing(8)
 
         # Drawer Esquerdo (8 Knobs Analógicos)
         left_card = QFrame()
         left_card.setObjectName("motorCard")
+        left_card.setProperty("hardwareRack", "analog")
         lv = QVBoxLayout(left_card)
         lv.setContentsMargins(8, 8, 8, 8)
         lv.setSpacing(6)
@@ -233,14 +212,29 @@ class MotorHomeTab(QWidget):
         self.left_drawer.setVisible(False)
         body.addWidget(self.left_drawer)
 
-        # Centro Hero: Viewport 3D Gamificado
-        self.viewport_3d = AttrMap3DWidget(lua_bridge)
-        self.viewport_3d.nodeActivated.connect(self._on_3d_node_clicked)
-        body.addWidget(self.viewport_3d, 1)
+        # Centro: Espectro de parâmetros
+        self.spectrum = SpectralField()
+        self.spectrum.channelActivated.connect(self._focus_spectrum_knob)
+        center = QWidget()
+        center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(4, 4, 4, 4)
+        center_layout.setSpacing(8)
+        center_layout.addWidget(self.spectrum)
+        heading = QLabel("Prompt compilado")
+        heading.setObjectName("launcherMuted")
+        center_layout.addWidget(heading)
+        self.prompt_preview = QPlainTextEdit()
+        self.prompt_preview.setReadOnly(True)
+        self.prompt_preview.setPlaceholderText("Selecione uma persona para compilar o prompt.")
+        self.prompt_preview.setMinimumHeight(80)
+        self.prompt_preview.setAccessibleName("Prévia do prompt compilado")
+        center_layout.addWidget(self.prompt_preview, 1)
+        body.addWidget(center, 1)
 
         # Drawer Direito: Chaves Epistêmicas + Sistema + Camadas
         right_card = QFrame()
         right_card.setObjectName("motorCard")
+        right_card.setProperty("hardwareRack", "epistemic")
         rv = QVBoxLayout(right_card)
         rv.setContentsMargins(8, 8, 8, 8)
         rv.setSpacing(6)
@@ -406,9 +400,6 @@ class MotorHomeTab(QWidget):
             btn.setChecked(val)
             btn.blockSignals(False)
 
-        vc = int(st.get("visible_controls", 6))
-        clamped_tag = " · Auto-Foco" if st.get("clamped") else ""
-        self.budget_lbl.setText(f"HUD: {vc} ativos{clamped_tag}")
         return st
 
     def latest_layout_state(self) -> dict[str, Any]:
@@ -431,15 +422,14 @@ class MotorHomeTab(QWidget):
         for k in self.knobs:
             self.knobs[k].setValue(self._rng.randint(25, 98), emit_signal=True)
 
-    def _on_3d_node_clicked(self, kind: str, node_id: str) -> None:
-        if kind == "knob" and node_id in self.knobs:
+    def set_prompt_preview(self, text: str) -> None:
+        if self.prompt_preview.toPlainText() != text:
+            self.prompt_preview.setPlainText(text)
+
+    def _focus_spectrum_knob(self, key: str) -> None:
+        if key in self.knobs:
             self.toggle_drawer("left", True)
-            self.knobs[node_id].trigger_pulse()
-        elif kind == "epistemic" and node_id in self.ep_dials:
-            self.toggle_drawer("right", True)
-            self.ep_dials[node_id].trigger_pulse()
-        elif kind == "layer":
-            self.mode_switch.setCurrentId("torre", emit_signal=True)
+            self.knobs[key].setFocus()
 
     def apply_skin_tokens(self, tokens: dict[str, Any], skin_id: str) -> None:
         self._syncing = True
@@ -451,10 +441,9 @@ class MotorHomeTab(QWidget):
             self._syncing = False
 
         self.swatch_bar.apply_tokens(tokens)
-        self.mode_switch.apply_tokens(tokens)
         self.ui_mode_switch.apply_tokens(tokens)
         self.hud_switch.apply_tokens(tokens)
-        for sw in (self.sw_orbit, self.sw_labels, self.sw_ghost, self.sw_particles, self.sw_contrast, self.sw_all_mods):
+        for sw in (self.sw_contrast, self.sw_all_mods):
             sw.apply_tokens(tokens)
         for d in self.knobs.values():
             d.apply_tokens(tokens)
@@ -462,7 +451,7 @@ class MotorHomeTab(QWidget):
             sw.apply_tokens(tokens)
         for d in self.ep_dials.values():
             d.apply_tokens(tokens)
-        self.viewport_3d.apply_tokens(tokens)
+        self.spectrum.apply_tokens(tokens)
 
     def sync_system_controls(self, *, ui_mode: str, hud_size: str, high_contrast: bool, all_modules: bool) -> None:
         self._syncing = True
@@ -473,7 +462,7 @@ class MotorHomeTab(QWidget):
             self.sw_all_mods.setChecked(all_modules, emit_signal=False)
         finally:
             self._syncing = False
-        self.viewport_3d.set_options(discreto=(ui_mode == "discreto"))
+        self.spectrum.set_options(discreto=(ui_mode == "discreto"))
 
     def update_state(
         self,
@@ -517,10 +506,5 @@ class MotorHomeTab(QWidget):
         for lid, bar in self.layer_bars.items():
             bar.setValue(int(round(float(loads.get(lid, 0.2)) * 100)))
 
-        self.viewport_3d.set_state(
-            knobs=knobs,
-            baseline=baseline,
-            epistemic=ep_active_map,
-            metrics=metrics,
-        )
+        self.spectrum.set_values(knobs)
         return self._apply_lua_layout()

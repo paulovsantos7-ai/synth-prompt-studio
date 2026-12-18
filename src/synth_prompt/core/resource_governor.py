@@ -462,6 +462,8 @@ class ResourceGovernor:
             message=message,
         )
         self._logs.append(entry)
+        from synth_prompt.system.runtime_diagnostics import record
+        record(tag, level, message)
         return entry
 
     def log(self, tag: str, level: str, message: str) -> PerfLogEntry:
