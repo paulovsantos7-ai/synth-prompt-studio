@@ -3,8 +3,11 @@ from __future__ import annotations
 import os
 # SYNTH_HG_POLISH_V3
 CARD_WIDTH=244
-CARD_HEIGHT=200
-PORTRAIT=90
+# Vertical budget: margins 18 + header 24 + portrait 120 + text rows
+# + action 26 + four gaps 16, with reserve for font metrics.
+CARD_HEIGHT=300
+PORTRAIT=120
+# SYNTH_PERSONA_SURFACE_V1
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QLabel,
     QPushButton,QScrollArea,QProgressBar,QToolButton,QMenu,QSizePolicy,QBoxLayout)
@@ -119,6 +122,32 @@ def mount(shell,page,vbox,top_glass,hdr_row,title,sub,proj_glass,mid_glass,nav_l
     cta.setParent(detail)
     cta.setMinimumSize(0,38);cta.setMaximumSize(16777215,46);cta.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed);cta.setStyleSheet('');cta.setText('Abrir persona no cockpit');cta.setObjectName('hgPrimary');dl.addWidget(cta);cta.show()
     tax_split.setStretchFactor(0,1);tax_split.setStretchFactor(1,0);tax_split.setSizes([850,320])
+    # SYNTH_FINAL_CHROME_V1: collapse without deleting/reparenting the detail.
+    from PyQt6.QtWidgets import QStyle
+    detail_toggle=QToolButton(top_glass)
+    detail_toggle.setObjectName('hgDetailToggle')
+    detail_toggle.setText('Ficha')
+    detail_toggle.setCheckable(True)
+    detail_toggle.setChecked(True)
+    detail_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+    hdr_row.addWidget(detail_toggle)
+    shell._hg_detail_toggle=detail_toggle
+    shell._hg_detail_width=320
+    def set_detail_open(opened):
+        was_hidden=detail.isHidden()
+        if not opened and not was_hidden:
+            shell._hg_detail_width=max(310, detail.width())
+        detail.setVisible(opened)
+        if opened and was_hidden and tax_split.width()>390:
+            width=min(390,max(310,shell._hg_detail_width))
+            tax_split.setSizes([max(1,tax_split.width()-width),width])
+        icon=QStyle.StandardPixmap.SP_ArrowRight if opened else QStyle.StandardPixmap.SP_ArrowLeft
+        detail_toggle.setIcon(detail_toggle.style().standardIcon(icon))
+        tip='Recolher ficha taxonômica' if opened else 'Expandir ficha taxonômica'
+        detail_toggle.setToolTip(tip)
+        detail_toggle.setAccessibleName(tip)
+    detail_toggle.toggled.connect(set_detail_open)
+    set_detail_open(True)
     shell.zip_status_lbl.setParent(center);shell.zip_status_lbl.setWordWrap(True);cl.addWidget(shell.zip_status_lbl);shell.zip_status_lbl.show()
     shell._hg_page=page
     from PyQt6 import sip
@@ -166,35 +195,42 @@ QProgressBar::chunk {{background:{fg};border-radius:2px;}}
     shell.card_title.setStyleSheet(f'font-size:17px;font-weight:700;color:{fg};')
 
 
+# SYNTH_CARD_GRID_QA_V1
+
+def _fit_two_lines(label, text, width):
+    """Stable two-line text budget; full text remains in tooltip."""
+    label.ensurePolished()
+    fm = label.fontMetrics()
+    words = str(text).split()
+    line = []
+    while words and fm.horizontalAdvance(' '.join(line + [words[0]])) <= width:
+        line.append(words.pop(0))
+    if not line and words:
+        line.append(fm.elidedText(words.pop(0), Qt.TextElideMode.ElideRight, width))
+    first = ' '.join(line)
+    second = fm.elidedText(' '.join(words), Qt.TextElideMode.ElideRight, width)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(False)
+    label.setFixedHeight(2 * fm.lineSpacing() + 2)
+    label.setToolTip(str(text))
+    label.setText(first + ('\n' + second if second else ''))
+
+
+def set_card_width(card, width):
+    width = max(1, int(width))
+    card._hg_grid_width = width
+    card.setFixedWidth(width)
+    # Allow neither selection nor skin changes to negotiate a new width.
+    available = max(1, width - 26)
+    _fit_two_lines(card.name_lbl, getattr(card.spec, 'archetype', 'Persona'), available)
+    _fit_two_lines(card.sub_lbl, getattr(card.spec, 'species_name', '') or getattr(card.spec, 'tagline', ''), available)
+
+
 def style_card(card):
-    from synth_prompt.ui.archetype_inventory import render_persona_portrait,find_persona_image,_short_kingdom
-    from PyQt6.QtCore import QRectF
-    from PyQt6.QtGui import QPixmap,QPainter,QPainterPath,QImageReader
-    p=palette(card._tokens);active=card._selected
-    card.setFixedHeight(CARD_HEIGHT);card.setMinimumWidth(0);card.setMaximumWidth(CARD_WIDTH);card.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed);card.layout().setContentsMargins(10,8,10,8);card.layout().setSpacing(3)
-    card.dot_lbl.hide();card.accent_bar.hide();card.portrait_lbl.setFixedSize(PORTRAIT,PORTRAIT)
-    card.name_lbl.setWordWrap(True);card.sub_lbl.setWordWrap(True)
-    species=str(getattr(card.spec,'species_name','') or getattr(card.spec,'tagline',''))
-    card.sub_lbl.setText(species);card.sub_lbl.setToolTip(species)
-    card.active_badge.setText('SELEC.')
-    card.kingdom_lbl.setText(_short_kingdom(getattr(card.spec,'kingdom',''))[1])
-    card.setStyleSheet(f'''QFrame#inventorySlot {{background:{p['selected'] if active else p['surface']};border:1px solid {p['accent'] if active else p['surface']};border-radius:8px;}} QFrame#inventorySlot:hover {{border:1px solid {p['accent']};}}''')
-    for w,style in [(card.name_lbl,f"color:{p['fg']};font-size:12px;font-weight:700;"),(card.sub_lbl,f"color:{p['muted']};font-size:10px;"),(card.kingdom_lbl,f"color:{p['muted']};font-size:10px;"),(card.dna_lbl,f"color:{p['fg']};font-size:10px;"),(card.active_badge,f"color:{p['on']};background:{p['accent']};border-radius:3px;font-size:9px;padding:2px 4px;")]:w.setStyleSheet('border:none;'+style)
-    path=find_persona_image(card.spec)
-    cache=(str(path),path.stat().st_mtime_ns if path else 0,PORTRAIT, None if path else p['surface'])
-    if getattr(card,'_hg_portrait_key',None)==cache:return
-    pix=QPixmap()
-    if path:
-        reader=QImageReader(str(path));size=reader.size()
-        if size.isValid():
-            size.scale(PORTRAIT*4,PORTRAIT*4,Qt.AspectRatioMode.KeepAspectRatio);reader.setScaledSize(size)
-        img=reader.read()
-        if not img.isNull():
-            n=PORTRAIT*2
-            src=QPixmap.fromImage(img).scaled(n,n,Qt.AspectRatioMode.KeepAspectRatioByExpanding,Qt.TransformationMode.SmoothTransformation)
-            pix=QPixmap(n,n);pix.fill(Qt.GlobalColor.transparent);painter=QPainter(pix);painter.setRenderHint(QPainter.RenderHint.Antialiasing);clip=QPainterPath();clip.addRoundedRect(QRectF(0,0,n,n),18,18);painter.setClipPath(clip);painter.drawPixmap((n-src.width())//2,(n-src.height())//2,src);painter.end();pix.setDevicePixelRatio(2)
-    if pix.isNull():pix=render_persona_portrait(card.spec,accent_hex=p['accent'],bg_hex=p['surface'],size=PORTRAIT,selected=False)
-    card.portrait_lbl.setPixmap(pix);card._hg_portrait_key=cache
+    from synth_prompt.ui.archetype_inventory import _short_kingdom
+    from synth_prompt.ui.persona_card_surface import apply_surface
+    apply_surface(card,palette(card._tokens),getattr(card,'_hg_grid_width',CARD_WIDTH),
+                  CARD_HEIGHT,PORTRAIT,_short_kingdom(getattr(card.spec,'kingdom',''))[1],set_card_width)
 
 
 def mount_objectives(controller):

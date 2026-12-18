@@ -319,7 +319,12 @@ class InquisitorTab(QWidget):
         if self._worker is not None and self._worker.isRunning():
             return
         target = Path(self.root_edit.text().strip() or str(self._root))
+        # SYNTH_CARD_GRID_QA_V1
         profile = str(self.profile_combo.currentData() or "PARANOICO")
+        if not target.is_dir():
+            QMessageBox.warning(self, "O Grande Inquisidor", "Selecione um diretório válido.")
+            return
+        print(f"[INQUISITOR] audit started profile={profile}", flush=True)
         self.btn_run.setEnabled(False)
         self.progress.setVisible(True)
         self.verdict_badge.setText("● AUDITANDO…")
@@ -329,6 +334,7 @@ class InquisitorTab(QWidget):
         self._worker.start()
 
     def _on_audit_failed(self, err: str) -> None:
+        print("[INQUISITOR] audit failed; see error dialog", flush=True)
         self.btn_run.setEnabled(True)
         self.progress.setVisible(False)
         self.verdict_badge.setText("● ERRO")
@@ -339,6 +345,7 @@ class InquisitorTab(QWidget):
         self.progress.setVisible(False)
         self._report = report
         m = report.metrics
+        print(f"[INQUISITOR] audit completed files={m['files_audited']} findings={m['findings_total']} verdict={m['verdict']} duration_ms={m['duration_ms']}", flush=True)
         self._apply_verdict_style(m["verdict"], m["score"], m["rank"])
 
         for pid, bar in self._pillar_bars.items():

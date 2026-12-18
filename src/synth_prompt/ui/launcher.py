@@ -278,7 +278,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self._global_splitter.setStretchFactor(0, 1)
             self._global_splitter.setStretchFactor(1, 0)
             root.addWidget(self._global_splitter, 1)
-            self.runtime_console.show()
+            self.runtime_console.hide()  # SYNTH_FINAL_CHROME_V1: opt-in viewer; journal remains active
             self._console_shortcut = QShortcut(QKeySequence("F12"), self)
             self._console_shortcut.activated.connect(self._toggle_runtime_console)
 
@@ -496,6 +496,7 @@ def launch_app(argv: list[str] | None = None) -> None:
             self.archetype_inventory = ArchetypeInventoryWidget(show_manual_btn=False)
             self.archetype_inventory.taxon_selected.connect(self._on_inventory_taxon_selected)
             self.archetype_inventory.taxon_activated.connect(self._on_inventory_taxon_activated)
+            self.archetype_inventory.taxon_copy_requested.connect(self._copy_inventory_prompt)
             self.archetype_inventory.manual_requested.connect(self._open_manual_dialog)
             self.archetype_inventory.personas_changed.connect(self._on_personas_changed)
             self.nav_stack.addWidget(self.archetype_inventory)
@@ -627,7 +628,9 @@ def launch_app(argv: list[str] | None = None) -> None:
             *,
             preserve_expanded: bool = False,
         ) -> None:
-            taxa = list(self.registry.all_taxa())
+            # SYNTH_PERSONA_PLUGINS_V1
+            from synth_prompt.core.persona_plugins import visible
+            taxa = visible(self.registry.all_taxa())
             self.phylo_tree.populate_records(
                 taxa,
                 is_family_loaded=self.registry.is_family_loaded,
@@ -675,6 +678,37 @@ def launch_app(argv: list[str] | None = None) -> None:
                 self.phylo_tree.select_taxon_by_id(spec.id, expand_ancestors=False)
                 self.phylo_tree.blockSignals(False)
             self._on_tree_taxon_selected(spec)
+
+        # SYNTH_PERSONA_CARD_V2: compile in place; never activate or mount another persona.
+        def _copy_inventory_prompt(self, spec) -> None:
+            from synth_prompt.core.persona_quick_copy import compile_card_prompt
+            from synth_prompt.ui.output_preferences import xclip_enabled
+            from PyQt6 import sip
+            card = self.archetype_inventory._cards.get(spec.id)
+            if card is None or sip.isdeleted(card):
+                return
+            try:
+                cfg = None
+                studio = getattr(self, "studio", None)
+                if studio is not None and getattr(self, "_composed_taxon_id", None) == spec.id:
+                    if not self._prompt_cleared:
+                        cfg = studio._build_current_config()
+                else:
+                    saved = getattr(self, "_persona_session_states", {}).get(spec.id)
+                    if saved is not None:
+                        cfg = saved[2]
+                model = studio.model_combo.currentText() if studio is not None else None
+                registry = studio.registry if studio is not None else None
+                text, origin = compile_card_prompt(spec, session=cfg, model_name=model,
+                    xclip=xclip_enabled(), registry=registry)
+                cb = QApplication.clipboard()
+                backend = copy_text(text, qt_fallback=cb.setText if cb is not None else None)
+                msg = f"{spec.archetype}: prompt copiado ({origin}, {backend})."
+                card.set_copy_feedback(True, msg)
+                print(f"[PERSONA_COPY] id={spec.id} source={origin} backend={backend}")
+            except Exception as exc:
+                card.set_copy_feedback(False, "Falha ao copiar; consulte o console.")
+                print(f"[PERSONA_COPY] ERROR id={spec.id}: {type(exc).__name__}")
 
         def _on_inventory_taxon_activated(self, spec) -> None:
             self._on_inventory_taxon_selected(spec)

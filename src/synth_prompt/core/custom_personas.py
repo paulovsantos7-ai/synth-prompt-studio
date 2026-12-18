@@ -192,6 +192,10 @@ def save_custom_persona(
     sid = slugify_persona_id(str(getattr(spec, "id", "") or getattr(spec, "archetype", "")))
     if sid != spec.id:
         spec = dataclasses.replace(spec, id=sid)
+    # SYNTH_PERSONA_PLUGINS_V1
+    from synth_prompt.core.persona_plugins import installed_ids
+    if sid in installed_ids():
+        raise ValueError("ID reservado por plugin instalado: " + sid)
 
     items = _read_raw_store()
     serialized = spec_to_dict(spec)

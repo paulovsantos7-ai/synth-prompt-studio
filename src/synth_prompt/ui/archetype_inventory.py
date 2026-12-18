@@ -7,7 +7,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
-from PyQt6.QtCore import QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, pyqtSignal, QEvent, QTimer
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -58,6 +58,11 @@ def resolve_personas_dir() -> Path:
 
 def find_persona_image(spec: Any, personas_dir: Path | None = None) -> Path | None:
     """Localiza retrato da persona em assets/personas/<id>.{png,webp,jpg,svg} ou via atributo persona_image."""
+    if personas_dir is None:
+        from synth_prompt.core.persona_plugins import portrait_path
+        plugin_portrait = portrait_path(spec)
+        if plugin_portrait is not None:
+            return plugin_portrait
     pdir = resolve_personas_dir() if personas_dir is None else personas_dir
     if personas_dir is None and getattr(sys, "frozen", False):
         from synth_prompt.core.custom_personas import resolve_personas_dir as user_personas_dir
@@ -287,6 +292,8 @@ class ArchetypeSlotCard(QFrame):
 
     clicked = pyqtSignal(object)
     double_clicked = pyqtSignal(object)
+    # SYNTH_PERSONA_CARD_V2
+    quick_copy_requested = pyqtSignal(object)
     edit_requested = pyqtSignal(object)
     delete_requested = pyqtSignal(object)
     telemetry_action = pyqtSignal(object, str)
@@ -348,6 +355,17 @@ class ArchetypeSlotCard(QFrame):
         self.dna_lbl = QLabel(f"R:{r_val}  ·  C:{c_val}  ·  P:{p_val}")
         self.dna_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.dna_lbl)
+        self.copy_prompt_btn = QPushButton("Copiar prompt", self)
+        self.copy_prompt_btn.setObjectName("personaQuickCopy")
+        self.copy_prompt_btn.setFixedHeight(26)
+        self.copy_prompt_btn.setAccessibleName("Copiar prompt de " + self.name_lbl.text())
+        self.copy_prompt_btn.setToolTip("Copia a sessão desta persona ou o preset base, sem abrir o cockpit.")
+        self.copy_prompt_btn.clicked.connect(lambda _checked=False: self.quick_copy_requested.emit(self.spec))
+        self.copy_prompt_btn.hide()
+        lay.addWidget(self.copy_prompt_btn)
+        self._copy_feedback_timer = QTimer(self)
+        self._copy_feedback_timer.setSingleShot(True)
+        self._copy_feedback_timer.timeout.connect(self._reset_copy_feedback)
 
         self.accent_bar = QFrame()
         self.accent_bar.setFixedHeight(3)
@@ -366,6 +384,14 @@ class ArchetypeSlotCard(QFrame):
             f"<i>Clique para selecionar · Duplo clique para abrir no Estúdio</i>"
         )
         self._apply_style()
+
+    def _reset_copy_feedback(self):
+        self.copy_prompt_btn.setText("Copiar prompt")
+
+    def set_copy_feedback(self, success, detail=""):
+        self.copy_prompt_btn.setText("Copiado" if success else "Falhou")
+        self.copy_prompt_btn.setToolTip(detail or "Copiar prompt sem abrir o cockpit")
+        self._copy_feedback_timer.start(1500)
 
     def set_selected(self, selected: bool) -> None:
         self._selected = bool(selected)
@@ -519,6 +545,7 @@ class ArchetypeInventoryWidget(QWidget):
 
     taxon_selected = pyqtSignal(object)
     taxon_activated = pyqtSignal(object)
+    taxon_copy_requested = pyqtSignal(object)
     manual_requested = pyqtSignal()
     personas_changed = pyqtSignal(list)
 
@@ -603,6 +630,13 @@ class ArchetypeInventoryWidget(QWidget):
         self.grid.setSpacing(10)
         self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.scroll.setWidget(self.grid_host)
+        # SYNTH_PERSONA_SURFACE_V1: coalesce viewport resize events; no recurring timer.
+        self._hg_resize_timer = QTimer(self)
+        self._hg_resize_timer.setSingleShot(True)
+        self._hg_resize_timer.timeout.connect(self._relayout_grid)
+        if enabled():
+            self._hg_viewport = self.scroll.viewport()
+            self._hg_viewport.installEventFilter(self)
         root.addWidget(self.scroll, 1)
 
         self.empty_frame = QFrame()
@@ -673,16 +707,18 @@ class ArchetypeInventoryWidget(QWidget):
 
         local_ids = custom_ids()
         self._base_records = [r for r in records if r.id not in local_ids]
-        self._records = get_all_taxa(self._base_records)
+        # SYNTH_PERSONA_PLUGINS_V1
+        from synth_prompt.core.persona_plugins import visible
+        self._records = visible(get_all_taxa(self._base_records))
         for spec in self._records:
             sid = str(getattr(spec, "id", ""))
             card = ArchetypeSlotCard(spec, self.grid_host)
             card.apply_skin_tokens(self._tokens)
             card.clicked.connect(self._on_card_clicked)
             card.double_clicked.connect(self._on_card_double_clicked)
+            card.quick_copy_requested.connect(self.taxon_copy_requested.emit)
             card.edit_requested.connect(lambda s: self.open_persona_creator(edit_spec=s))
             card.delete_requested.connect(self._on_delete_custom_persona)
-            card.double_clicked.connect(lambda s: self._ensure_hud_controller().record_activation(s))
             card.telemetry_action.connect(self._on_card_telemetry_action)
             self._cards[sid] = card
         self._ensure_hud_controller().sync_cards(self._cards)
@@ -791,14 +827,15 @@ class ArchetypeInventoryWidget(QWidget):
     def _calc_cols(self) -> int:
         from synth_prompt.ui.holy_grail_taxonomy import enabled
         if enabled():
-            return max(1,min(4,(self.scroll.viewport().width()-6+10)//(190+10)))
+            return max(1,min(4,(self.scroll.viewport().width()-6+10)//(200+10)))
         w = max(340, self.scroll.viewport().width())
         return max(2, min(6, w // 178))
 
     def _relayout_grid(self, *, force: bool = False) -> None:
         cols = self._calc_cols()
-        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled, CARD_WIDTH
-        width = max(1,min(CARD_WIDTH,(self.scroll.viewport().width()-6-10*(cols-1))//cols))
+        # SYNTH_CARD_GRID_QA_V1
+        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled, CARD_WIDTH, set_card_width
+        width = max(200,min(CARD_WIDTH,(self.scroll.viewport().width()-6-10*(cols-1))//cols))
         if not force and cols == self._last_cols:
             if not hg_enabled() or getattr(self,"_hg_card_width",None)==width:return
         self._last_cols = cols
@@ -810,12 +847,16 @@ class ArchetypeInventoryWidget(QWidget):
             if w is not None:
                 w.hide()
 
+        if hg_enabled():
+            for col in range(max(4,self.grid.columnCount())):
+                self.grid.setColumnStretch(col,0)
+                self.grid.setColumnMinimumWidth(col,width if col<cols else 0)
         for idx, sid in enumerate(self._visible_ids):
             card = self._cards.get(sid)
             if card is None:
                 continue
             r, c = divmod(idx, cols)
-            if hg_enabled():card.setFixedWidth(width)
+            if hg_enabled():set_card_width(card,width)
             self.grid.addWidget(card, r, c, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop) if hg_enabled() else self.grid.addWidget(card, r, c)
             card.show()
 
@@ -824,17 +865,35 @@ class ArchetypeInventoryWidget(QWidget):
             self._hud_controller._hide_immediately()
         super().hideEvent(event)
 
+    def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Type.Resize and hasattr(self, '_hg_resize_timer')
+                and obj is getattr(self, '_hg_viewport', None)):
+            self._hg_resize_timer.start(0)
+        return super().eventFilter(obj,event)
+
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self._relayout_grid(force=False)
+        from synth_prompt.ui.holy_grail_taxonomy import enabled
+        if enabled() and hasattr(self,'_hg_resize_timer'):
+            self._hg_resize_timer.start(0)
+        elif hasattr(self,'scroll'):
+            self._relayout_grid(force=False)
 
     def _on_card_clicked(self, spec: Any) -> None:
         sid = str(getattr(spec, "id", ""))
         self.select_taxon_by_id(sid, emit_signal=True)
 
+    # SYNTH_PERSONA_INSPECTOR_V1
     def _on_card_double_clicked(self, spec: Any) -> None:
         sid = str(getattr(spec, "id", ""))
+        from synth_prompt.ui.holy_grail_taxonomy import enabled as hg_enabled
+        if hg_enabled():
+            self.select_taxon_by_id(sid, emit_signal=True)
+            from synth_prompt.ui.persona_inspector import open_inspector
+            open_inspector(self, spec)
+            return
         self.select_taxon_by_id(sid, emit_signal=False)
+        self._ensure_hud_controller().record_activation(spec)
         self.taxon_activated.emit(spec)
 
     def _activate_current(self) -> None:

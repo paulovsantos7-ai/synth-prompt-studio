@@ -919,6 +919,9 @@ class TaxonRegistry:
                 continue
 
         self._taxa = {t.id: t for t in get_all_taxa(list(self._taxa.values()))}
+        # SYNTH_PERSONA_PLUGINS_V1
+        from synth_prompt.core.persona_plugins import load_installed
+        self._taxa.update({t.id: t for t in load_installed(self._taxa)})
 
     def _read_zip_taxa(self, zip_path: Path) -> list[TaxonSpec]:
         out: list[TaxonSpec] = []

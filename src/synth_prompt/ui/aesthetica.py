@@ -194,6 +194,9 @@ def build_studio_chrome(shell):
     view.addAction(contrast)
 
     persona = menubar.addMenu("&Persona")
+    # SYNTH_PERSONA_PLUGINS_V1
+    from synth_prompt.ui.persona_plugin_manager import open_manager
+    action(persona, "Gerenciar plugins…", lambda: open_manager(shell))
     tax_a = action(persona, "Taxonomia", lambda: shell.stack.setCurrentIndex(0))
     tools = menubar.addMenu("&Ferramentas")
     action(tools, "Atlas", shell._focus_atlas_tab, workspace=True)
@@ -215,11 +218,18 @@ def build_studio_chrome(shell):
     shell.btn_all_modules.toggled.connect(shell._on_toggle_all_modules)
     window.addAction(shell.btn_all_modules)
     workspace_actions.append(shell.btn_all_modules)
+    # SYNTH_PERSONA_SURFACE_V1: real windowed mode, retaining fullscreen startup.
+    def restore_window():
+        shell.showNormal()
+
     def toggle_fullscreen():
         if shell.isFullScreen():
-            shell.showMaximized()
+            restore_window()
         else:
             shell.showFullScreen()
+
+    action(window, "Restaurar janela", restore_window)
+    action(window, "Maximizar janela", shell.showMaximized)
 
     fullscreen = action(window, "Alternar tela cheia (F11)", toggle_fullscreen)
     fullscreen.setShortcut("F11")
@@ -263,13 +273,57 @@ def build_studio_chrome(shell):
     help_btn.setFixedSize(28, 28)
     help_btn.clicked.connect(shell._open_tutorial_popup)
     toolrow.addWidget(help_btn)
+    # SYNTH_FINAL_CHROME_V1: familiar, icon-only window controls.
+    from PyQt6.QtCore import QObject, QEvent, QSize
+    def window_control(name, tip, callback):
+        button = QToolButton(bar)
+        button.setObjectName(name)
+        button.setAccessibleName(tip)
+        button.setToolTip(tip)
+        button.setAutoRaise(True)
+        button.setFixedSize(32, 30)
+        button.setIconSize(QSize(16, 16))
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.clicked.connect(callback)
+        toolrow.addWidget(button)
+        return button
+
+    minimize_btn = window_control("globalMinimizeButton", "Minimizar janela", shell.showMinimized)
+    minimize_btn.setIcon(bar.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarMinButton))
+    shell._global_minimize_button = minimize_btn
+    def maximize_or_restore():
+        if shell.isFullScreen() or shell.isMaximized():
+            restore_window()
+        else:
+            shell.showMaximized()
+    window_btn = window_control("globalWindowButton", "Maximizar / restaurar janela", maximize_or_restore)
+    shell._global_window_button = window_btn
+    def sync_window_icon():
+        expanded = shell.isFullScreen() or shell.isMaximized()
+        icon = QStyle.StandardPixmap.SP_TitleBarNormalButton if expanded else QStyle.StandardPixmap.SP_TitleBarMaxButton
+        tip = "Restaurar janela redimensionável" if expanded else "Maximizar janela"
+        window_btn.setIcon(bar.style().standardIcon(icon))
+        window_btn.setToolTip(tip)
+        window_btn.setAccessibleName(tip)
+    class WindowStateObserver(QObject):
+        def eventFilter(self, obj, event):
+            from PyQt6 import sip
+            if event.type() in (QEvent.Type.WindowStateChange, QEvent.Type.StyleChange) and not any(sip.isdeleted(w) for w in (shell, bar, window_btn)):
+                sync_window_icon()
+            return False
+    shell._window_state_observer = WindowStateObserver(bar)
+    shell.installEventFilter(shell._window_state_observer)
+    sync_window_icon()
     close_btn = QToolButton(bar)
     close_btn.setObjectName("globalCloseButton")
     # SYNTH_HG_POLISH_V3
-    close_btn.setText("Sair  ×")
+    close_btn.setText("")
+    close_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+    close_btn.setIcon(bar.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton))
+    close_btn.setIconSize(QSize(16, 16))
     close_btn.setAccessibleName("Fechar SYNTH Studio")
     close_btn.setToolTip("Fechar SYNTH Studio (Ctrl+Q)")
-    close_btn.setFixedSize(78, 30)
+    close_btn.setFixedSize(32, 30)
     close_btn.setStyleSheet("QToolButton { background: transparent; border: 1px solid transparent; font-size: 13px; padding: 0; } QToolButton:hover { background: #a62d3b; color: white; border-radius: 4px; } QToolButton:pressed { background: #78232e; color: white; } QToolButton:focus { border: 1px solid #a62d3b; }")
     close_btn.clicked.connect(shell.close)
     toolrow.addWidget(close_btn)
